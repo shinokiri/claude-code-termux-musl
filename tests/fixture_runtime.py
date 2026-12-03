@@ -73,7 +73,7 @@ def build_guard(directory):
 
 
 def summary(log, binary):
-    counts, denied = Counter(), Counter()
+    counts, denied, denied_peers = Counter(), Counter(), Counter()
     lifecycle = []
     for line in log.read_text().splitlines() if log.exists() else []:
         item = json.loads(line)
@@ -83,6 +83,8 @@ def summary(log, binary):
             counts[str(item["syscall"])] += 1
             if not item["allowed"]:
                 denied[(item["syscall"], item["reason"])] += 1
+                if "address" in item:
+                    denied_peers[(item["syscall"], item["executable"], item["address"], item["port"])] += 1
     ready = any(row["event"] == "ready" for row in lifecycle)
     finished = next((row for row in lifecycle if row["event"] == "finished"), None)
     return {"schema": 1, "ready": ready, "all_descendants_reaped": bool(finished),
@@ -91,6 +93,8 @@ def summary(log, binary):
             "syscall_notifications": dict(counts),
             "denied": [{"syscall": n, "reason": reason, "count": count}
                        for (n, reason), count in sorted(denied.items())],
+            "denied_network": [{"syscall": n, "executable": exe, "address": addr, "port": port, "count": count}
+                               for (n, exe, addr, port), count in sorted(denied_peers.items())],
             "cleanup_signals": finished.get("cleanup_signals", 0) if finished else None,
             "scope": "Owned synthetic process tree; loopback/local IPC, no real SSH; not a hostile-code sandbox"}
 

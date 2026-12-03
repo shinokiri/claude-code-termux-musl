@@ -8,12 +8,47 @@ import os
 from pathlib import Path
 import select
 import subprocess
+import sys
 import tempfile
 import threading
 from fixture_runtime import environment
 from urllib.parse import urlsplit
 
 REPO = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(REPO / "libexec"))
+from termux_privacy import read_mode
+
+
+def persisted_startup(root, directory):
+    installation = root.parent / "installation.json"
+    record = json.loads((root / "runtime.json").read_bytes())
+    env = environment(directory)
+    if installation.is_file():
+        data = Path(json.loads(installation.read_bytes())["data_dir"])
+        launcher = root.parent / "bin/claude-termux"
+    else:
+        data, launcher = root, REPO / "bin/claude-termux"
+        env["CLAUDE_TERMUX_ROOT"] = str(root)
+    mode = read_mode(data)
+    report = directory / "startup.json"
+    env.update(CLAUDE_CONFIG_DIR=str(directory / "config"), CLAUDE_CODE_TMPDIR=env["TMPDIR"],
+               BUN_OPTIONS="--preload " + str(REPO / "tests/privacy-child.mjs"), PRIVACY_STARTUP_REPORT=str(report))
+    result = subprocess.run([str(launcher), "--version"], cwd=directory, env=env, capture_output=True, text=True, timeout=30)
+    observed = json.loads(report.read_bytes()) if report.is_file() else None
+    expected = {"mode": mode, "ready": mode == "optional-off", "version": record["version"] if mode == "optional-off" else None}
+    passed = result.returncode == 0 and result.stdout.strip() == record["version"] + " (Claude Code)" and observed == expected
+    return {"passed": passed, "stored": mode, "observed": observed, "exit": result.returncode, "version_output": result.stdout.strip()}
+
+
+def expected_http2_paths(mode):
+    paths = {"/v1/messages": 2, "/api/eval/fixture": 1,
+             "/api/frame/list": 1, "/v1/code/sessions/fixture/agent-proxy/frame/list": 1}
+    if mode == "standard":
+        paths.update({"/api/event_logging/v2/batch": 2, "/api/claude_code/metrics": 1, "/api/claude_cli_feedback": 1,
+                      "/api/frame/track": 1, "/v1/code/sessions/fixture/agent-proxy/frame/track": 1})
+        for service in ("logs.v1.LogsService", "metrics.v1.MetricsService", "trace.v1.TraceService"):
+            paths["/opentelemetry.proto.collector." + service + "/Export"] = 1
+    return paths
 
 
 def main():
@@ -25,6 +60,7 @@ def main():
     runs = root / "tests"
     runs.mkdir(exist_ok=True)
     run = Path(tempfile.mkdtemp(prefix="privacy-", dir=runs))
+    startup = persisted_startup(root, run / "persisted")
     observed = []
     state = {"mode": "standard"}
 
@@ -122,7 +158,7 @@ def main():
     finally:
         server.shutdown()
         server.server_close()
-    failures = []
+    failures = [] if startup["passed"] else ["public launcher did not load the persisted privacy selection"]
     for mode, result in results.items():
         if result["exit"] or any(c.get("error") for c in result.get("cases", [])):
             failures.append(mode + " probe failed")
@@ -136,15 +172,14 @@ def main():
             expected_http.update({"/api/event_logging/v2/batch": 5, "/api/claude_code/metrics": 2,
                                   "/api/claude_cli_feedback": 2, "/plugin-telemetry": 2,
                                   "/api/frame/track": 2, "/v1/code/sessions/fixture/agent-proxy/frame/track": 2})
-        expected_h2 = 14 if mode == "standard" else 5
-        if Counter(r["path"] for r in http_received) != expected_http or len(result["http2_received"]) != expected_h2:
-            failures.append(mode + " receiver counts differ")
+        if Counter(r["path"] for r in http_received) != expected_http:
+            failures.append(mode + " HTTP receiver paths or counts differ")
+        if Counter(r["path"] for r in result["http2_received"]) != expected_http2_paths(mode):
+            failures.append(mode + " HTTP/2 receiver paths or counts differ")
         result["http_received"] = http_received
         if sum(r.get("fixture_events", 0) for r in http_received) != (1 if mode == "standard" else 0):
             failures.append(mode + " explicit first-party event count differs")
-        if mode == "optional-off" and any(r["path"] not in expected_http for r in [*http_received, *result["http2_received"]]):
-            failures.append("optional reporting reached receiver")
-    output = {"passed": not failures, "failures": failures, "run": str(run), "results": results,
+    output = {"passed": not failures, "failures": failures, "run": str(run), "results": results, "persisted_startup": startup,
               "scope": "Synthetic direct components and transports, local receivers; not a proof of all egress or authenticated features."}
     (run / "report.json").write_text(json.dumps(output, indent=2) + "\n")
     if args.report:

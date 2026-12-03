@@ -1,0 +1,212 @@
+{
+  "schema": 1,
+  "date": "2026-12-03",
+  "claude": "2.1.335",
+  "bun": "1.4.6",
+  "original_sha256": "9b9e21fbe655f56f7fea3e6f8468f5d44ddc5c8cea6b5cae9a41b44f23e18a94",
+  "original_bytes": 390691560,
+  "package": {
+    "name": "@anthropic-ai/claude-code-linux-arm64-musl",
+    "version": "2.1.335",
+    "url": "https://registry.npmjs.org/@anthropic-ai/claude-code-linux-arm64-musl/-/claude-code-linux-arm64-musl-2.1.335.tgz",
+    "integrity": "sha512-nyTbavqP5ANVtM1VYA1JCSY79Sfy2vY6X7Q0yfurHUtq8uyO1mSoiF03OivsK0NvWukw+oR5F3RZTovyni+8cA==",
+    "bytes": 182753122,
+    "verified": true
+  },
+  "baseline_claude": "2.1.330",
+  "baseline_adapter": "1.7.13",
+  "candidate_adapter": "1.7.14",
+  "policy_revision": 7,
+  "checked_modules": 38,
+  "role_bindings": 73,
+  "test_bindings": 7,
+  "profile_sha256": "6f22bbee9e097d78a7bce7dc48e2dec984b0f0a43d06e313bce8e70c2bdd6a20",
+  "runtime_identity": {
+    "bun": "1.4.6",
+    "node": "26.12.1",
+    "platform": "linux",
+    "arch": "arm64"
+  },
+  "artifact_inventory": {
+    "embedded_files": 4243,
+    "javascript_modules": 3996,
+    "javascript_bytes": 73063133,
+    "javascript_parse_failures": 0,
+    "baseline_input_sha256": "f507097e89d78ce42e824507fdb201af39dfaf3db76f275f065d48b6b4769703",
+    "binding_shapes_compared_including_new_roles": 80,
+    "matching_normalized_shapes": 61
+  },
+  "review": [
+    {
+      "area": "OTLP",
+      "change": "The original logging, metrics and tracing transports now use two exported factories and a common exporter. Both factories construct transports eagerly. The metric provider also became a directly exported class. The previous nine exporter modules are absent.",
+      "control": "Intercept the two factories before transport construction and the shared exporter before encoding. The component fixture drives the actual standard exporters into six HTTP and three gRPC receiver routes. It also counts eager endpoint reads, direct encoding and sending, and metric reader registration. The earlier nine-exporter path remains version-selected."
+    },
+    {
+      "area": "Project detection",
+      "change": "The upstream iOS collector tries regular BUILD.bazel or BUILD files after Xcode/project configuration checks. Priority, directory scope, bounded reads without following links, handling of missing evidence, and retries are exercised on the official executable in both modes.",
+      "baseline_replay": {
+        "claude": "2.1.330",
+        "standard": 60,
+        "optional-off": 60
+      }
+    },
+    {
+      "area": "Component bindings",
+      "change": "Resolved the first-party logger class through its initializer, the Git remote getter through the repository analytics caller, public facades through their named re-exports, the traffic mode through its actual switch values and both settings loaders through their upstream calls. Separate accessibility state and presentation functions remain usable."
+    },
+    {
+      "area": "Built-in plugin",
+      "change": "The original plugin checks operation identity and the to selector in its wildcard handler and can call session.identity when building events. Origin and routing behavior remain upstream. The two standard controls call session.identity with synthetic input. Protected probes check that event data and host capabilities are untouched after the original dispatch check."
+    },
+    {
+      "area": "Custom model gateway",
+      "change": "Compared model and tool requests in an isolated API-key fixture with the 2.1.330 destination and schema reference. Feature assignments can include the gateway hostname and its non-default port. Turning off gateway hint headers does not remove the hostname. The separate feature-flag switch suppresses the remote query in this fixture."
+    }
+  ],
+  "components": {
+    "standard": {
+      "component_cases": 54,
+      "http_received": 30,
+      "http2_received": 14,
+      "otlp_transport_combinations_received": 9,
+      "direct_factory_and_meter": {
+        "endpointReads": 2,
+        "encoded": 1,
+        "sent": 1,
+        "counterValue": 3
+      },
+      "project_fixtures": 70,
+      "built_in_plugin": {
+        "external": {
+          "events": 2,
+          "session_identity_calls": 1,
+          "routing_reads_on_synthetic_unreadable_payload": 0
+        },
+        "ant": {
+          "events": 2,
+          "session_identity_calls": 1,
+          "routing_reads_on_synthetic_unreadable_payload": 0
+        }
+      },
+      "first_party_fixture_events": 1,
+      "queued_otel_events": 1,
+      "direct_otel_events": 1
+    },
+    "optional-off": {
+      "component_cases": 67,
+      "http_received": 9,
+      "http2_received": 5,
+      "otlp_transport_combinations_received": 0,
+      "direct_factory_and_meter": {
+        "endpointReads": 0,
+        "encoded": 0,
+        "sent": 0,
+        "counterValue": null
+      },
+      "project_fixtures": 70,
+      "built_in_plugin": {
+        "external": {
+          "events": 0,
+          "session_identity_calls": 0,
+          "routing_reads_on_synthetic_unreadable_payload": 1
+        },
+        "ant": {
+          "events": 0,
+          "session_identity_calls": 0,
+          "routing_reads_on_synthetic_unreadable_payload": 1
+        }
+      },
+      "first_party_fixture_events": 0,
+      "queued_otel_events": 0,
+      "direct_otel_events": 0
+    }
+  },
+  "gateway_controls": {
+    "gateway-standard": {
+      "model_requests": 3,
+      "event_batches": 1,
+      "feature_queries": 1,
+      "feature_query_includes_gateway_host": true,
+      "comparison": {
+        "reference_claude": "2.1.330",
+        "added": {},
+        "removed": {}
+      }
+    },
+    "gateway-protected": {
+      "model_requests": 3,
+      "event_batches": 0,
+      "feature_queries": 1,
+      "feature_query_includes_gateway_host": true,
+      "comparison": {
+        "reference_claude": "2.1.330",
+        "added": {},
+        "removed": {}
+      }
+    },
+    "gateway-default": {
+      "model_requests": 3,
+      "event_batches": 0,
+      "feature_queries": 1,
+      "feature_query_includes_gateway_host": false
+    },
+    "gateway-port-path": {
+      "model_requests": 3,
+      "event_batches": 0,
+      "feature_queries": 1,
+      "feature_query_includes_gateway_host": true
+    },
+    "gateway-hints-off": {
+      "model_requests": 3,
+      "event_batches": 0,
+      "feature_queries": 1,
+      "feature_query_includes_gateway_host": true
+    },
+    "gateway-flags-off": {
+      "model_requests": 3,
+      "event_batches": 0,
+      "feature_queries": 0,
+      "feature_query_includes_gateway_host": false
+    }
+  },
+  "device": {
+    "checks": [
+      "release_lease",
+      "native_execution",
+      "dns",
+      "network",
+      "tools",
+      "self_spawn_tools",
+      "background_tools",
+      "process_wrapper",
+      "privacy",
+      "privacy_project",
+      "privacy_collectors",
+      "privacy_requests",
+      "privacy_settings",
+      "privacy_raw_body_control",
+      "privacy_tools",
+      "privacy_background"
+    ],
+    "passed": 16,
+    "fixture_boundaries_ready_and_reaped": true,
+    "request_scenarios": 11,
+    "settings_reload_scenarios": 6,
+    "raw_body_file_counts": {
+      "privacy_raw_body_control": 17,
+      "privacy_tools": 0,
+      "privacy_background": 0
+    },
+    "persistent_startup": {
+      "mode": "optional-off",
+      "ready": true,
+      "version": "2.1.335"
+    }
+  },
+  "regressions": {
+    "python": 91,
+    "node": 11
+  },
+  "scope": "The receivers and credentials were synthetic. Syntax parsing inventories modules. The review and device probes cover the reported paths. Live accounts, paid model service, Remote Control, Android TUN routing, arbitrary plugins and future server behavior were outside this run."
+}

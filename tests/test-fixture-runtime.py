@@ -51,6 +51,11 @@ class FixtureTests(unittest.TestCase):
                     with self.assertRaises(TimeoutError): tcp.accept()
                     with self.assertRaises(TimeoutError): udp.recvfrom(10)
                     self.assertEqual({row["syscall"] for row in result.fixture["denied"]}, {203, 206, 211, 269})
+                    peers = result.fixture["denied_network"]
+                    self.assertEqual({(row["executable"], row["address"]) for row in peers}, {("probe", host)})
+                    udp_port = udp.getsockname()[1]
+                    self.assertEqual({(row["syscall"], row["port"]) for row in peers},
+                                     {(203, tcp.getsockname()[1]), (206, udp_port), (211, udp_port), (269, udp_port)})
                 else:
                     with tcp.accept()[0] as connection: self.assertEqual(connection.recv(10), b"TCP")
                     self.assertEqual([udp.recvfrom(10)[0] for _ in range(3)], [b"A", b"B", b"C"])

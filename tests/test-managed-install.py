@@ -2,6 +2,7 @@
 """Check release switching, unrelated commands and existing user settings."""
 import json
 import fcntl
+from contextlib import ExitStack
 import subprocess
 from pathlib import Path
 import sys
@@ -123,7 +124,9 @@ class ManagedInstallTests(unittest.TestCase):
         manage.atomic_link(self.data / "previous", old.relative_to(self.data))
         config = self.data / "config"
         original = {"env": {"CLAUDE_CODE_PROCESS_WRAPPER": manage.wrapper_value(self.data), "DISABLE_ERROR_REPORTING": "1"}}
-        manage.atomic_json(config / "settings.json", original)
+        config.mkdir()
+        original_bytes = json.dumps(original, separators=(",", ":")).encode()
+        (config / "settings.json").write_bytes(original_bytes)
         real_link = manage.atomic_link
         def fail_current(path, target):
             if path.name == "current":
@@ -131,8 +134,8 @@ class ManagedInstallTests(unittest.TestCase):
             real_link(path, target)
         with patch.object(manage, "validate_release"), patch.object(manage, "atomic_link", side_effect=fail_current):
             with self.assertRaisesRegex(OSError, "switch failure"):
-                manage.promote_with_settings(self.data, candidate, config, manage.execution_settings(original, self.data, True))
-        self.assertEqual(manage.read_json(config / "settings.json"), original)
+                manage.promote_with_settings(self.data, candidate, config, native=True)
+        self.assertEqual((config / "settings.json").read_bytes(), original_bytes)
         self.assertEqual(manage.release_at(self.data, "current"), current)
         self.assertEqual(manage.release_at(self.data, "previous"), old)
 
@@ -142,6 +145,80 @@ class ManagedInstallTests(unittest.TestCase):
         manage.atomic_json(config / "settings.json", original)
         manage.migrate_legacy_settings(config, self.data)
         self.assertEqual(manage.read_json(config / "settings.json"), {"env": {"DISABLE_ERROR_REPORTING": "1"}})
+
+    def test_native_update_preserves_unmodified_settings_file_and_link(self):
+        candidate = self.release("candidate")
+        target = self.data / "dotfile"
+        target.write_bytes(b'{ "language": "chinese" }')
+        path = self.data / "settings.json"
+        path.symlink_to(target)
+        before = target.stat()
+        with patch.object(manage, "validate_release"):
+            manage.promote_with_settings(self.data, candidate, self.data, native=True)
+        self.assertEqual(path.readlink(), target)
+        self.assertEqual(target.read_bytes(), b'{ "language": "chinese" }')
+        self.assertEqual((target.stat().st_ino, target.stat().st_mtime_ns), (before.st_ino, before.st_mtime_ns))
+
+    def test_migration_uses_edits_made_during_integrity_check(self):
+        candidate = self.release("candidate")
+        original = {"env": {"CLAUDE_CODE_PROCESS_WRAPPER": manage.wrapper_value(self.data)}}
+        target = self.data / "dotfile"
+        manage.atomic_json(target, original)
+        path = self.data / "settings.json"
+        path.symlink_to(target)
+        def editor_save(_):
+            manage.atomic_json(target, {**original, "showThinkingSummaries": True})
+        with patch.object(manage, "validate_release", side_effect=editor_save):
+            manage.promote_with_settings(self.data, candidate, self.data, native=True)
+        self.assertEqual(path.readlink(), target)
+        self.assertEqual(manage.read_json(target), {"env": {}, "showThinkingSummaries": True})
+
+    def test_migration_detects_edit_during_staged_write(self):
+        candidate = self.release("candidate")
+        path = self.data / "settings.json"
+        manage.atomic_json(path, {"processWrapper": manage.wrapper_value(self.data)})
+        edit = b'{"processWrapper":"custom"}'
+        with patch.object(manage, "validate_release"), patch.object(manage.os, "fsync", side_effect=lambda _: path.write_bytes(edit)):
+            with self.assertRaisesRegex(RuntimeError, "settings changed"):
+                manage.promote_with_settings(self.data, candidate, self.data, native=True)
+        self.assertEqual(path.read_bytes(), edit)
+        self.assertFalse((self.data / "current").is_symlink())
+
+    def test_failed_promotion_preserves_intervening_formatting_edit(self):
+        candidate = self.release("candidate")
+        path = self.data / "settings.json"
+        manage.atomic_json(path, {"processWrapper": manage.wrapper_value(self.data), "theme": "light"})
+        edit = b'{ "theme": "light" }'
+        def failed_switch(*args, **kwargs):
+            path.write_bytes(edit)
+            raise OSError("switch failed")
+        with patch.object(manage, "validate_release"), patch.object(manage, "promote", side_effect=failed_switch):
+            with self.assertRaisesRegex(OSError, "switch failed"):
+                manage.promote_with_settings(self.data, candidate, self.data, native=True)
+        self.assertEqual(path.read_bytes(), edit)
+
+    def test_install_rechecks_command_ownership_before_promotion(self):
+        current = self.release("old")
+        config, commands = self.data / "config", self.data / "bin"
+        config.mkdir()
+        commands.mkdir()
+        manage.atomic_json(current / "installation.json", {"data_dir": str(self.data), "bin_dir": str(commands), "config_dir": str(config)})
+        manage.atomic_link(self.data / "current", current.relative_to(self.data))
+        settings = config / "settings.json"
+        settings.write_bytes(b'{"effortLevel":"high"}')
+        occupied = commands / "claude-termux-manage"
+        with ExitStack() as stack:
+            for name in ("check_requirements", "snapshot", "preparer", "seal", "validate_release"):
+                stack.enter_context(patch.object(manage, name))
+            stack.enter_context(patch.object(manage.shutil, "disk_usage")).return_value.free = 2**30
+            stack.enter_context(patch.object(manage, "accept", side_effect=lambda _: occupied.write_text("user command")))
+            with self.assertRaisesRegex(RuntimeError, "another installation"):
+                manage.install(self.data, config, commands, "2.1.330")
+        self.assertEqual(occupied.read_text(), "user command")
+        self.assertFalse((commands / "claude").is_symlink())
+        self.assertEqual(manage.release_at(self.data, "current"), current)
+        self.assertEqual(list((self.data / "releases").iterdir()), [current])
+        self.assertEqual(settings.read_bytes(), b'{"effortLevel":"high"}')
 
     def test_checksum_change_is_detected_before_rollback(self):
         release = self.release("candidate")

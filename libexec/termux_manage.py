@@ -1,5 +1,6 @@
 """Install and switch complete, tested Claude Code releases on Termux."""
 import argparse
+from contextlib import contextmanager
 import fcntl
 import importlib.util
 import json
@@ -10,6 +11,7 @@ import shutil
 import subprocess
 import sys
 import tarfile
+import tempfile
 import time
 import uuid
 import termux_privacy as privacy
@@ -17,25 +19,43 @@ from termux_trust import UpdateTrustError
 
 APP = Path(__file__).resolve().parents[1]
 BINARIES = ("claude-termux", "claude-process-wrapper", "claude-termux-manage")
+_ANY_CONTENT = object()
 
 
 def read_json(path):
     return json.loads(path.read_text())
 
 
-def atomic_json(path, value):
-    path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-    temporary = path.with_name(path.name + ".new")
+def optional_bytes(path):
     try:
-        with temporary.open("w", encoding="utf-8") as stream:
-            os.chmod(temporary, 0o600)
-            json.dump(value, stream, indent=2, ensure_ascii=False)
-            stream.write("\n")
+        return path.read_bytes()
+    except FileNotFoundError:
+        return None
+
+
+def json_bytes(value):
+    return (json.dumps(value, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
+
+
+def atomic_write(path, content, *, expected=_ANY_CONTENT):
+    path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    fd, name = tempfile.mkstemp(prefix="." + path.name + ".", dir=path.parent)
+    temporary = Path(name)
+    try:
+        with os.fdopen(fd, "wb") as stream:
+            stream.write(content)
             stream.flush()
             os.fsync(stream.fileno())
+        if expected is not _ANY_CONTENT and optional_bytes(path) != expected:
+            return False
         temporary.replace(path)
+        return True
     finally:
         temporary.unlink(missing_ok=True)
+
+
+def atomic_json(path, value):
+    atomic_write(path, json_bytes(value))
 
 
 def atomic_link(path, target):
@@ -120,9 +140,8 @@ def wrapper_value(data):
     return json.dumps([path]) if any(c.isspace() for c in path) else path
 
 
-def check_settings(config, data, native=True):
-    path = config / "settings.json"
-    settings = read_json(path) if path.exists() else {}
+def parse_settings(content, data, native):
+    settings = json.loads(content) if content is not None else {}
     if not isinstance(settings, dict) or not isinstance(settings.get("env", {}), dict):
         raise RuntimeError("Claude settings.json must be an object with an object env block")
     expected = wrapper_value(data)
@@ -130,6 +149,10 @@ def check_settings(config, data, native=True):
         if not native and existing and existing != expected:
             raise RuntimeError("An existing Claude process wrapper is configured; reconcile it before installing this adapter")
     return settings
+
+
+def check_settings(config, data, native=True):
+    return parse_settings(optional_bytes(config / "settings.json"), data, native)
 
 
 def execution_settings(settings, data, native):
@@ -146,6 +169,19 @@ def execution_settings(settings, data, native):
     return settings
 
 
+def write_execution_settings(config, data, native, *, create_missing=False):
+    path = (config / "settings.json").resolve()
+    previous = optional_bytes(path)
+    settings = parse_settings(previous, data, native)
+    desired = execution_settings(settings, data, native)
+    if desired == settings and (previous is not None or not create_missing):
+        return None
+    content = json_bytes(desired)
+    if not atomic_write(path, content, expected=previous):
+        raise RuntimeError("Claude settings changed during migration; retry with the current settings")
+    return path, previous, content
+
+
 def migrate_legacy_settings(config, data):
     """Finish migration after a 1.1 manager rolls forward to a native release.
 
@@ -160,10 +196,7 @@ def migrate_legacy_settings(config, data):
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
             return
-        settings = check_settings(config, data)
-        changed = execution_settings(settings, data, True)
-        if changed != settings:
-            atomic_json(config / "settings.json", changed)
+        write_execution_settings(config, data, native=True)
 
 
 def command_links(data, bin_dir):
@@ -171,13 +204,43 @@ def command_links(data, bin_dir):
             bin_dir / "claude-termux-manage": data / "current/bin/claude-termux-manage"}
 
 
+def existing_command_link(path, target):
+    if not os.path.lexists(path):
+        return None
+    if path.is_symlink():
+        previous = path.readlink()
+        if previous == target or path.resolve() == APP / "bin/claude-termux":
+            return previous
+    raise RuntimeError("Existing command belongs to another installation: " + str(path))
+
+
 def check_links(data, bin_dir):
     for path, target in command_links(data, bin_dir).items():
-        if not os.path.lexists(path):
-            continue
-        if path.is_symlink() and (path.readlink() == target or path.resolve() == APP / "bin/claude-termux"):
-            continue
-        raise RuntimeError("Existing command belongs to another installation: " + str(path))
+        existing_command_link(path, target)
+
+
+@contextmanager
+def prepare_command_links(data, bin_dir):
+    changes = []
+    try:
+        for path, target in command_links(data, bin_dir).items():
+            previous = existing_command_link(path, target)
+            if previous == target:
+                continue
+            if previous is None:
+                path.symlink_to(target)
+            else:
+                atomic_link(path, target)
+            changes.append((path, target, previous))
+        yield
+    except BaseException:
+        for path, target, previous in reversed(changes):
+            if path.is_symlink() and path.readlink() == target:
+                if previous is None:
+                    path.unlink()
+                else:
+                    atomic_link(path, previous)
+        raise
 
 
 def source_files():
@@ -197,6 +260,7 @@ def source_files():
     files += ["docs/audits/2.1.321-privacy-update.json"]
     files += ["docs/audits/2.1.326-privacy-update.json"]
     files += ["docs/audits/2.1.330-privacy-update.json"]
+    files += ["docs/audits/2.1.335-privacy-update.json"]
     files += ["bin/" + name for name in BINARIES]
     files += ["libexec/" + name for name in ("termux-exec.c", "termux-http-proxy.c", "termux-musl-dns.c", "termux-musl-resolver.c", "termux_launch.py", "termux_manage.py", "termux_update.py", "termux_proxy.py", "termux_storage.py")]
     files += ["libexec/" + name for name in ("termux-privacy.c", "termux-privacy.mjs", "termux-privacy-network.cjs", "privacy-profile.json", "termux_privacy.py")]
@@ -209,6 +273,7 @@ def source_files():
     files += ["tests/release-lease-smoke.py", "tests/privacy-settings-probe.mjs"]
     files += ["tests/fixture_runtime.py", "tests/fixture-guard.c"]
     files += ["tests/privacy-dataflow.py", "tests/privacy-caller-probe.mjs", "tests/privacy-dataflow-profile.json"]
+    files += ["tests/privacy-gateway-reference.json"]
     return files
 
 
@@ -302,20 +367,20 @@ def promote(data, release, validator=accept):
         raise
 
 
-def promote_with_settings(data, release, config, settings):
+def promote_with_settings(data, release, config, *, native):
     validate_release(release)
-    path = config / "settings.json"
-    previous = read_json(path) if path.exists() else None
-    atomic_json(path, settings)
+    # Hashing the runtime can take seconds. Read the user's settings afterwards.
+    change = write_execution_settings(config, data, native, create_missing=True)
     try:
         promote(data, release, validator=lambda _: None)
     except Exception:
-        # Restore our own write, but never replace an intervening user edit.
-        if path.exists() and read_json(path) == settings:
+        if change is not None:
+            path, previous, written = change
             if previous is None:
-                path.unlink()
+                if optional_bytes(path) == written:
+                    path.unlink(missing_ok=True)
             else:
-                atomic_json(path, previous)
+                atomic_write(path, previous, expected=written)
         raise
 
 
@@ -349,20 +414,19 @@ def install(data, config, bin_dir, version):
         preparer().prepare(runtime, version, shared=data / "cache")
         accept(release)
         seal(release)
-        # Re-read after testing to preserve edits made while downloading.
-        settings = check_settings(config, data)
-        settings = execution_settings(settings, data, native=True)
         config.mkdir(parents=True, exist_ok=True, mode=0o700)
         bin_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
-        promote_with_settings(data, release, config, settings)
-        installed = True
-        for path, target in command_links(data, bin_dir).items():
-            atomic_link(path, target)
+        with prepare_command_links(data, bin_dir):
+            promote_with_settings(data, release, config, native=True)
+            installed = True
         from termux_storage import collect
         # A pre-1.7.5 parent updater has no Python lease and still needs its
         # own preparer to validate our result. Keep it until the lock handoff
         # completes; a separate collection after the command removes it.
-        atomic_json(data / "gc-status.json", collect(data, apply=True, protected=[current] if current else []))
+        try:
+            atomic_json(data / "gc-status.json", collect(data, apply=True, protected=[current] if current else []))
+        except (OSError, ValueError, RuntimeError) as error:
+            print("Old-release cleanup deferred:", error, file=sys.stderr)
         print("Installed Claude Code", version, "at", release)
         print("Configuration:", config)
         print("Command:", bin_dir / "claude")
@@ -382,8 +446,7 @@ def rollback(data):
     manifest = read_json(previous / "installation.json")
     config = Path(manifest["config_dir"])
     native = read_json(previous / "runtime/runtime.json").get("execution") == "native-v1"
-    settings = check_settings(config, data, native=native)
-    promote_with_settings(data, previous, config, execution_settings(settings, data, native))
+    promote_with_settings(data, previous, config, native=native)
     print("Rolled back to", read_json(previous / "runtime/runtime.json")["version"])
 
 

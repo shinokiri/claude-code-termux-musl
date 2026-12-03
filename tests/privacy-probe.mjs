@@ -42,12 +42,33 @@ const span = { resource, instrumentationScope: scope, name: marker, kind: 0,
   attributes: {}, links: [], events: [], droppedAttributesCount: 0, droppedEventsCount: 0, droppedLinksCount: 0, ended: true };
 
 process.env.no_grpc_proxy = '127.0.0.1,localhost';
+async function makeExporter(signal, transport) {
+  const url = transport === 'Grpc' ? h2Base : httpBase + '/' + signal + transport;
+  if (profile.modules.otlpHttp) {
+    const plural = signal + 's';
+    if (transport === 'Grpc') {
+      // The upstream gRPC factory uses TLS for an explicit collector config.
+      // The normal OTLP endpoint setting selects plaintext for this h2 fixture.
+      const key = 'OTEL_EXPORTER_OTLP_' + plural.toUpperCase() + '_ENDPOINT';
+      const previous = process.env[key];
+      try {
+        process.env[key] = url;
+        return (await moduleAt('otlpGrpc')).create(plural);
+      } finally {
+        if (previous === undefined) delete process.env[key];
+        else process.env[key] = previous;
+      }
+    }
+    return (await moduleAt('otlpHttp')).create(plural, transport === 'Json' ? 'http/json' : 'http/protobuf', { url });
+  }
+  const module = await moduleAt(signal + transport);
+  const name = { log: 'OTLPLogExporter', metric: 'OTLPMetricExporter', trace: 'OTLPTraceExporter' }[signal];
+  const Class = module[name] || module.default?.[name];
+  return new Class({ url, timeoutMillis: 2500 });
+}
 for (const signal of ['log', 'metric', 'trace']) for (const transport of ['Json', 'Proto', 'Grpc']) {
   await run(signal + transport, async () => {
-    const module = await moduleAt(signal + transport);
-    const name = { log: 'OTLPLogExporter', metric: 'OTLPMetricExporter', trace: 'OTLPTraceExporter' }[signal];
-    const Class = module[name] || module.default?.[name];
-    const exporter = new Class({ url: transport === 'Grpc' ? h2Base : httpBase + '/' + signal + transport, timeoutMillis: 2500 });
+    const exporter = await makeExporter(signal, transport);
     try {
       const result = await new Promise((resolve, reject) => {
         const timer = setTimeout(() => reject(Error('export timeout')), 5000);
@@ -58,6 +79,29 @@ for (const signal of ['log', 'metric', 'trace']) for (const transport of ['Json'
     } finally { await exporter.shutdown(); }
   });
 }
+
+if (profile.modules.otlpHttp) await run('otlp-construction', async () => {
+  let endpointReads = 0, encoded = 0, sent = 0;
+  const collector = { get url() { endpointReads++; return httpBase; } };
+  await (await moduleAt('otlpHttp')).create('logs', 'http/json', collector).shutdown();
+  await (await moduleAt('otlpGrpc')).create('logs', collector).shutdown();
+  const sdk = await moduleAt('metricSdk');
+  const direct = new sdk.exporter('logs',
+    { write: { logs() { encoded++; return new Uint8Array(0); } }, isPartial: () => false },
+    { async send() { sent++; return new Uint8Array(0); } });
+  const result = await new Promise(resolve => direct.export([log], resolve));
+  await direct.shutdown();
+  let collect;
+  const reader = { start(read) { collect = read; }, temporality: () => 1, async shutdown() {} };
+  const provider = new sdk.meterProvider({ resource, readers: [reader] });
+  provider.getMeter('fixture').createCounter('probe').add(3);
+  const counterValue = collect ? collect().scopeMetrics[0].metrics[0].dataPoints[0].value : null;
+  await provider.shutdown();
+  if (result.code !== 0 || endpointReads !== (isProtected ? 0 : 2) ||
+      encoded !== (isProtected ? 0 : 1) || sent !== encoded) throw Error('OTLP construction or export side effects changed');
+  if (counterValue !== (isProtected ? null : 3)) throw Error('OTLP meter reader or counter changed');
+  return { endpointReads, encoded, sent, counterValue };
+});
 
 for (const path of ['/api/event_logging/v2/batch', '/api/claude_code/metrics', '/api/claude_cli_feedback',
   '/api/frame/track', '/v1/code/sessions/fixture/agent-proxy/frame/track',

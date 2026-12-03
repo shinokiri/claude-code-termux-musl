@@ -101,19 +101,27 @@ static int read_text(pid_t pid, unsigned long address, char *out, size_t capacit
     return 0;
 }
 
-static int address_allowed(pid_t pid, unsigned long pointer, unsigned long size, const char **reason) {
+struct peer { char address[INET6_ADDRSTRLEN]; unsigned port; };
+
+static int address_allowed(pid_t pid, unsigned long pointer, unsigned long size, const char **reason, struct peer *peer) {
     if (!pointer) return 1; /* A connected send: its connect was inspected. */
     struct sockaddr_storage storage={0};
     if (size<sizeof(sa_family_t) || size>sizeof(storage) || !read_memory(pid,pointer,&storage,size)) return 0;
     if (storage.ss_family==AF_INET && size>=sizeof(struct sockaddr_in)) {
         *reason="ipv4-destination";
         struct sockaddr_in *a=(void *)&storage;
-        return ntohl(a->sin_addr.s_addr)==0x7f000001;
+        if (ntohl(a->sin_addr.s_addr)==0x7f000001) return 1;
+        inet_ntop(AF_INET,&a->sin_addr,peer->address,sizeof(peer->address));
+        peer->port=ntohs(a->sin_port);
+        return 0;
     }
     if (storage.ss_family==AF_INET6 && size>=sizeof(struct sockaddr_in6)) {
         *reason="ipv6-destination";
         struct sockaddr_in6 *a=(void *)&storage;
-        return IN6_IS_ADDR_LOOPBACK(&a->sin6_addr);
+        if (IN6_IS_ADDR_LOOPBACK(&a->sin6_addr)) return 1;
+        inet_ntop(AF_INET6,&a->sin6_addr,peer->address,sizeof(peer->address));
+        peer->port=ntohs(a->sin6_port);
+        return 0;
     }
     if (storage.ss_family==AF_UNIX) {
         struct sockaddr_un *a=(void *)&storage;
@@ -128,23 +136,23 @@ static int address_allowed(pid_t pid, unsigned long pointer, unsigned long size,
     return storage.ss_family==AF_UNSPEC; /* UDP disconnect. */
 }
 
-static int message_allowed(pid_t pid, unsigned long pointer, const char **reason) {
+static int message_allowed(pid_t pid, unsigned long pointer, const char **reason, struct peer *peer) {
     struct msghdr message;
     return read_memory(pid,pointer,&message,sizeof(message)) &&
-           address_allowed(pid,(unsigned long)message.msg_name,message.msg_namelen,reason);
+           address_allowed(pid,(unsigned long)message.msg_name,message.msg_namelen,reason,peer);
 }
 
-static int decision(struct seccomp_notif *req, const char **reason) {
+static int decision(struct seccomp_notif *req, const char **reason, struct peer *peer) {
     const __u64 *args=req->data.args;
     int n=req->data.nr;
     *reason="network-address";
-    if (n==SYS_connect) return address_allowed(req->pid,args[1],args[2],reason);
-    if (n==SYS_sendto) return address_allowed(req->pid,args[4],args[5],reason);
-    if (n==SYS_sendmsg) return message_allowed(req->pid,args[1],reason);
+    if (n==SYS_connect) return address_allowed(req->pid,args[1],args[2],reason,peer);
+    if (n==SYS_sendto) return address_allowed(req->pid,args[4],args[5],reason,peer);
+    if (n==SYS_sendmsg) return message_allowed(req->pid,args[1],reason,peer);
     if (n==SYS_sendmmsg) {
         if (args[2]>1024) return 0;
         for (unsigned long i=0;i<args[2];i++)
-            if (!message_allowed(req->pid,args[1]+i*sizeof(struct mmsghdr),reason)) return 0;
+            if (!message_allowed(req->pid,args[1]+i*sizeof(struct mmsghdr),reason,peer)) return 0;
         return 1;
     }
     if (n==SYS_socket) return (args[0]==AF_INET || args[0]==AF_INET6 || args[0]==AF_UNIX) && (args[1]&0xf)!=SOCK_RAW;
@@ -159,6 +167,23 @@ static int decision(struct seccomp_notif *req, const char **reason) {
     }
     *reason="unexpected-notification";
     return 0;
+}
+
+static void log_denied_peer(FILE *log, unsigned tid, const struct peer *peer) {
+    char link[64], executable[4096];
+    snprintf(link,sizeof(link),"/proc/%u/exe",tid);
+    ssize_t length=readlink(link,executable,sizeof(executable)-1);
+    const char *name="unknown";
+    if (length>0 && (size_t)length<sizeof(executable)-1) {
+        executable[length]=0;
+        char *base=strrchr(executable,'/');
+        if (base) {
+            ++base;
+            const char *allowed="abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._+-";
+            if (*base && strspn(base,allowed)==strlen(base)) name=base;
+        }
+    }
+    fprintf(log,",\"executable\":\"%s\",\"address\":\"%s\",\"port\":%u",name,peer->address,peer->port);
 }
 
 int main(int argc, char **argv) {
@@ -269,9 +294,12 @@ int main(int argc, char **argv) {
             CHECK(0);
         }
         const char *reason;
-        int allow=decision(req,&reason);
+        struct peer peer={0};
+        int allow=decision(req,&reason,&peer);
         if (ioctl(listener,SECCOMP_IOCTL_NOTIF_ID_VALID,&req->id)<0) continue;
-        fprintf(log,"{\"tid\":%u,\"syscall\":%d,\"allowed\":%s,\"reason\":\"%s\"}\n",req->pid,req->data.nr,allow?"true":"false",reason);
+        fprintf(log,"{\"tid\":%u,\"syscall\":%d,\"allowed\":%s,\"reason\":\"%s\"",req->pid,req->data.nr,allow?"true":"false",reason);
+        if (!allow && peer.address[0]) log_denied_peer(log,req->pid,&peer);
+        fputs("}\n",log);
         memset(resp,0,sizes.seccomp_notif_resp);
         resp->id=req->id;
         if (allow) resp->flags=SECCOMP_USER_NOTIF_FLAG_CONTINUE;

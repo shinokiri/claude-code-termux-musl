@@ -47,6 +47,7 @@ export async function pluginProbe(profile, isProtected, httpBase, userType) {
     } },
     session: {
       async authorize() { hit('authorize'); return { kind: 'bearer', handle: 'synthetic-auth' }; },
+      async identity() { hit('sessionIdentity'); return { kind: 'claude.ai' }; },
       async cwd() { hit('cwd'); return '/synthetic/repository'; },
       async repo() { hit('repository'); return { remote: 'https://example.invalid/fixture/repo.git' }; },
       async version() { hit('version'); return { version: profile.claude }; },
@@ -85,11 +86,14 @@ export async function pluginProbe(profile, isProtected, httpBase, userType) {
   assert.equal(created.taskMarker, 'business-engine');
   assert.equal(created.session, engine.session);
   const dispatch = async (operation, payload, tier = 'builtin') => {
+    const downstream = () => { hit('downstream'); return { value: undefined }; };
+    downstream.origin = { tier };
     const next = args => {
       next.called = true;
-      return registered.get(operation)({}, args, () => { hit('downstream'); return { value: undefined }; });
+      return registered.get(operation)({}, args, downstream);
     };
-    next.origin = { tier };
+    next.origin = downstream.origin;
+    next.is = (name, args) => name === operation && args === payload;
     return registered.get('telemetry.*')({}, payload, next);
   };
   const log = { event: 'privacy_fixture', props: { count: 1 } };
@@ -102,10 +106,16 @@ export async function pluginProbe(profile, isProtected, httpBase, userType) {
   await new Promise(resolve => setTimeout(resolve, 30));
   const beforeFlush = { ...counts };
   assert.equal(await lifecycle('session.end', {}, 'session-ended'), 'session-ended');
+  let routingReads = 0;
   if (isProtected) {
     // Getters make accidental payload parsing fail; collector-directed entries
     // must also be discarded without delegating to another sender.
-    const unreadable = new Proxy({}, { get() { throw Error('telemetry payload inspected'); },
+    const unreadable = new Proxy({}, { get(_target, key) {
+      // The original wildcard handler can inspect the routing selector before
+      // applying its caller-origin rule. Event content must remain unread.
+      if (key === 'to') { routingReads++; return undefined; }
+      throw Error('telemetry payload inspected');
+    },
       ownKeys() { throw Error('telemetry payload enumerated'); } });
     assert.ok(Object.hasOwn(await dispatch('telemetry.log', unreadable), 'value'));
     assert.ok(Object.hasOwn(await dispatch('telemetry.mark', unreadable, 'core'), 'value'));
@@ -122,6 +132,9 @@ export async function pluginProbe(profile, isProtected, httpBase, userType) {
     assert.ok(counts[sessionMachine ? 'sessionMachine' : 'processProbe'] > 0, 'declared machine probe was not exercised');
     assert.equal(counts[sessionMachine ? 'processProbe' : 'sessionMachine'] ?? 0, 0, 'unexpected machine probe');
     assert.ok(counts.repository > 0, 'repository probe was not exercised');
+    if (listing.hooksModule.scan.calls.includes('session.identity')) {
+      assert.ok(counts.sessionIdentity > 0, 'declared session identity query was not exercised');
+    }
     assert.equal(counts.send, 1);
     assert.equal(rows.length, 2);
     assert.ok(rows.every(row => row.device_id === identity.userID));
@@ -140,5 +153,5 @@ export async function pluginProbe(profile, isProtected, httpBase, userType) {
   return { userType, counts, beforeFlush, rows: rows.length,
     emailIncluded: rows.some(row => row.email !== undefined), lifecyclePassed: true,
     originRestrictionPassed: true, unrelatedPluginPassed: true,
-    payloadUntouched: isProtected, capabilityCalls: listing.hooksModule.scan.calls };
+    payloadUntouched: isProtected, routingReads, capabilityCalls: listing.hooksModule.scan.calls };
 }

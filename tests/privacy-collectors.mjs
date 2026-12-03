@@ -141,7 +141,7 @@ export async function collectorProbe(profile, protectedMode) {
         : typeof accessibility.modeText() === 'string',
       screenReaderChild: accessibility.childEnvironment().CLAUDE_AX_SCREEN_READER === '1',
     }));
-    assert.equal(business.isGit, true); assert.equal(business.remoteMatches, true);
+    assert.equal(business.isGit, true, 'shared Git check'); assert.equal(business.remoteMatches, true, 'shared remote URL');
     assert.equal(business.permissionAvailabilityType, 'boolean');
     assert.ok(['enabled', 'disabled', 'opt-in'].includes(business.permissionState));
     assert.equal(business.screenReaderEnabled, true); assert.equal(business.screenReaderText, true); assert.equal(business.screenReaderChild, true);

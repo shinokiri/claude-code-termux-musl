@@ -1,0 +1,88 @@
+{
+  "claude": "2.1.330",
+  "original_sha256": "986b83557cbd428273c37f35fc08a44fc786077deeb391660884833bc581348a",
+  "modes": {
+    "standard": {
+      "auxiliary_headers POST https://api.anthropic.com/api/eval/{sdk-key}": [
+        "accept",
+        "accept-encoding",
+        "connection",
+        "content-length",
+        "content-type",
+        "host",
+        "user-agent"
+      ],
+      "auxiliary_headers POST https://api.anthropic.com/api/event_logging/v2/batch": [
+        "accept",
+        "accept-encoding",
+        "connection",
+        "content-length",
+        "content-type",
+        "host",
+        "user-agent",
+        "x-service-name"
+      ],
+      "auxiliary_query_fields POST https://api.anthropic.com/api/eval/{sdk-key}": [],
+      "auxiliary_query_fields POST https://api.anthropic.com/api/event_logging/v2/batch": [],
+      "feature_body_fields POST https://api.anthropic.com/api/eval/{sdk-key}": [
+        "attributes",
+        "attributes.apiBaseUrlHost",
+        "attributes.appVersion",
+        "attributes.deviceID",
+        "attributes.entrypoint",
+        "attributes.id",
+        "attributes.platform",
+        "attributes.sessionId",
+        "attributes.userType",
+        "forcedFeatures",
+        "forcedVariations",
+        "url"
+      ],
+      "http_routes": [
+        "POST https://api.anthropic.com/api/eval/{sdk-key}",
+        "POST https://api.anthropic.com/api/event_logging/v2/batch",
+        "POST https://model.fixture.invalid/v1/messages"
+      ],
+      "proxy_connect_targets": [
+        "api.anthropic.com:443",
+        "model.fixture.invalid:443"
+      ],
+      "resolver_queries": []
+    },
+    "optional-off": {
+      "auxiliary_headers POST https://api.anthropic.com/api/eval/{sdk-key}": [
+        "accept",
+        "accept-encoding",
+        "connection",
+        "content-length",
+        "content-type",
+        "host",
+        "user-agent"
+      ],
+      "auxiliary_query_fields POST https://api.anthropic.com/api/eval/{sdk-key}": [],
+      "feature_body_fields POST https://api.anthropic.com/api/eval/{sdk-key}": [
+        "attributes",
+        "attributes.apiBaseUrlHost",
+        "attributes.appVersion",
+        "attributes.deviceID",
+        "attributes.entrypoint",
+        "attributes.id",
+        "attributes.platform",
+        "attributes.sessionId",
+        "attributes.userType",
+        "forcedFeatures",
+        "forcedVariations",
+        "url"
+      ],
+      "http_routes": [
+        "POST https://api.anthropic.com/api/eval/{sdk-key}",
+        "POST https://model.fixture.invalid/v1/messages"
+      ],
+      "proxy_connect_targets": [
+        "api.anthropic.com:443",
+        "model.fixture.invalid:443"
+      ],
+      "resolver_queries": []
+    }
+  }
+}

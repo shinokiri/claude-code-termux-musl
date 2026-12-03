@@ -28,8 +28,15 @@ from urllib.parse import parse_qs, urlsplit
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / "tests"))
 import fixture_runtime
+sys.path.insert(0, str(REPO / "libexec"))
+from termux_update import version as version_tuple
 PROMPT = "Run the synthetic data-flow fixture."
 MARKER = "DATAFLOW_TOOL_CANARY"
+GATEWAY_HOST = "model.fixture.invalid"
+DEFAULT_MODEL_URL = "https://api.anthropic.com"
+GATEWAY_URL = "https://" + GATEWAY_HOST
+GATEWAY_PATH_MARKER = "fixture-private-prefix"
+FIXTURE_API_KEY = "synthetic-dataflow-key-no-account"
 
 
 def schema(value, path=""):
@@ -45,10 +52,70 @@ def schema(value, path=""):
     return sorted(fields)
 
 
+def gateway_surface(state):
+    dimensions = {"http_routes": set(), "resolver_queries": set(state["dns_attempts"]),
+                  "proxy_connect_targets": {t["authority"] for t in state["transport"]["tunnels"]}}
+    for request in state["requests"]:
+        # Rotating a feature SDK key does not change the endpoint or its payload.
+        path = re.sub(r"^(/api/eval(?:-authed)?)/sdk-[A-Za-z0-9_-]+$", r"\1/{sdk-key}", request["path"])
+        route = f"{request['method']} {request['scheme']}://{request['host']}{path}"
+        dimensions["http_routes"].add(route)
+        if "auxiliary_content" in request:
+            dimensions.setdefault("auxiliary_headers " + route, set()).update(request["headers"])
+            dimensions.setdefault("auxiliary_query_fields " + route, set()).update(request["query_fields"])
+        if "feature_body_fields" in request:
+            dimensions.setdefault("feature_body_fields " + route, set()).update(request["feature_body_fields"])
+    return {key: sorted(items) for key, items in sorted(dimensions.items())}
+
+
+def surface_changes(expected, observed):
+    added, removed = {}, {}
+    for key in sorted(expected.keys() | observed.keys()):
+        before, after = set(expected.get(key, [])), set(observed.get(key, []))
+        if after - before:
+            added[key] = sorted(after - before)
+        if before - after:
+            removed[key] = sorted(before - after)
+    return {"added": added, "removed": removed}
+
+
+def auxiliary_content(target, headers, raw):
+    key = FIXTURE_API_KEY.encode()
+    locations = []
+    if key in raw:
+        locations.append("body")
+    if key in target.encode():
+        locations.append("request-target")
+    for name, value in headers.items():
+        if FIXTURE_API_KEY in value:
+            name = name.lower()
+            if (name, value) in (("x-api-key", FIXTURE_API_KEY), ("authorization", "Bearer " + FIXTURE_API_KEY)):
+                locations.append(name)
+            else:
+                locations.append("other-header:" + name)
+    envelope = raw + target.encode() + headers.as_bytes()
+    return {"api_key_locations": sorted(locations), "contains_fixture_api_key": bool(locations),
+            "contains_fixture_prompt": PROMPT.encode() in envelope,
+            "contains_fixture_gateway_path": GATEWAY_PATH_MARKER.encode() in envelope}
+
+
+def unexpected_auxiliary_content(row):
+    content = row.get("auxiliary_content")
+    if content is None:
+        return False
+    allowed = {"x-api-key", "authorization"} if row["model_origin"] else set()
+    return bool(set(content["api_key_locations"]) - allowed or content["contains_fixture_prompt"] or
+                content["contains_fixture_gateway_path"])
+
+
 def run_case(root, directory, cert, key, mode, posture, observe_callers=False, stop_project=False, both_platforms=False,
              collector_check=False, collector_profile=None, request_check=False, query_once=False, stream_failure=False,
              request_overrides=False, gateway_hints_off=False, *, settings_reload=None, process_runner=None, observe_transport=False,
-             background=False):
+             background=False, custom_gateway=False, gateway_url=GATEWAY_URL, feature_flags_off=False, gateway_reference=None):
+    observe_transport = observe_transport or custom_gateway
+    model_url = gateway_url if custom_gateway else DEFAULT_MODEL_URL
+    model_target = urlsplit(model_url or DEFAULT_MODEL_URL)
+    model_path = model_target.path.rstrip("/") + "/v1/messages"
     directory.mkdir()
     for name in ("home", "config", "tmp", "workspace"):
         (directory / name).mkdir()
@@ -81,6 +148,9 @@ def run_case(root, directory, cert, key, mode, posture, observe_callers=False, s
              "request_overrides": request_overrides, "gateway_hints_off": gateway_hints_off, "background": background}
     identities = {}
     transport = {"tunnels": []}
+    if custom_gateway:
+        state["gateway_features"] = []
+        state["gateway_url"] = model_url
 
     def remember(channel, value):
         if isinstance(value, str) and value:
@@ -97,18 +167,34 @@ def run_case(root, directory, cert, key, mode, posture, observe_callers=False, s
 
         def observe(self):
             headers = {k.lower(): v for k, v in self.headers.items()}
-            state["requests"].append({"method": self.command, "host": headers.get("host"),
-                "path": urlsplit(self.path).path, "query_fields": sorted(parse_qs(urlsplit(self.path).query)),
+            request = {"method": self.command, "host": headers.get("host"),
+                "path": urlsplit(self.path).path, "query_fields": sorted(parse_qs(urlsplit(self.path).query, keep_blank_values=True)),
                 "headers": sorted(headers),
                 "betas": sorted(x.strip() for x in headers.get("anthropic-beta", "").split(",") if x.strip()),
                 "tool_duration_entries": len(headers["x-claude-code-prev-tool-durations"].split(";")) if "x-claude-code-prev-tool-durations" in headers else 0,
                 "custom_control_preserved": headers.get("x-fixture-control") == "preserve-this-header",
-                "posture_fields": sorted(set(re.findall(r"(?:^|,)\s*([a-z][a-z0-9_-]*)=", headers.get("x-claude-code-wiggly-dove", ""))))})
+                "posture_fields": sorted(set(re.findall(r"(?:^|,)\s*([a-z][a-z0-9_-]*)=", headers.get("x-claude-code-wiggly-dove", ""))))}
             if observe_transport:
-                state["requests"][-1].update(receiver_peer=list(self.client_address),
+                request.update(receiver_peer=list(self.client_address),
                     receiver_local=list(self.connection.getsockname()), receiver_timestamp_ns=time.time_ns())
-            if self.path.startswith("/v1/messages"):
+            if custom_gateway:
+                request["scheme"] = "https" if isinstance(self.connection, ssl.SSLSocket) else "http"
+                request["model_origin"] = (request["scheme"], request["host"]) == (model_target.scheme, model_target.netloc)
+            state["requests"].append(request)
+            if self.path.startswith(model_path):
                 remember("header_session", headers.get("x-claude-code-session-id"))
+            return request
+
+        def check_auxiliary_content(self, request, raw):
+            if not custom_gateway or (request["model_origin"] and request["path"] == model_path and self.command == "POST"):
+                return
+            request["auxiliary_content"] = auxiliary_content(self.path, self.headers, raw)
+
+        def send_error(self, code, message=None, explain=None):
+            # Keep a new HTTP method visible even when the local fixture returns 501.
+            if custom_gateway and code == 501 and self.command:
+                self.check_auxiliary_content(self.observe(), b"")
+            super().send_error(code, message, explain)
 
         def reply(self, value, streaming=False):
             payload = json.dumps(value).encode()
@@ -139,11 +225,12 @@ def run_case(root, directory, cert, key, mode, posture, observe_callers=False, s
             self.reply({"features": features, "restrictions": {}, "metrics_logging_enabled": False})
 
         def do_GET(self):
-            self.observe()
+            request = self.observe()
+            self.check_auxiliary_content(request, b"")
             self.auxiliary()
 
         def do_POST(self):
-            self.observe()
+            request = self.observe()
             if self.headers.get("Transfer-Encoding", "").lower() == "chunked":
                 parts = []
                 while True:
@@ -159,6 +246,7 @@ def run_case(root, directory, cert, key, mode, posture, observe_callers=False, s
                 raw = self.rfile.read(int(self.headers.get("Content-Length", "0")))
             if self.headers.get("Content-Encoding") == "gzip":
                 raw = gzip.decompress(raw)
+            self.check_auxiliary_content(request, raw)
             try:
                 body = json.loads(raw) if raw else {}
             except (ValueError, UnicodeError):
@@ -168,10 +256,20 @@ def run_case(root, directory, cert, key, mode, posture, observe_callers=False, s
                 for event in body.get("events", []):
                     remember("event_device", event.get("event_data", {}).get("device_id"))
             if self.path.startswith(("/api/eval/", "/api/eval-authed/")):
-                state["features"].append(schema(body))
+                feature_fields = schema(body)
+                state["features"].append(feature_fields)
                 remember("feature_device", body.get("attributes", {}).get("deviceID"))
                 remember("feature_session", body.get("attributes", {}).get("sessionId"))
-            if not self.path.startswith("/v1/messages"):
+                if custom_gateway:
+                    attrs = body.get("attributes", {})
+                    request["feature_body_fields"] = feature_fields
+                    state["gateway_features"].append({
+                        "host": request["host"],
+                        "has_api_base_url_host": "apiBaseUrlHost" in attrs,
+                        "reports_literal_gateway_host": attrs.get("apiBaseUrlHost") == model_target.netloc,
+                        **request["auxiliary_content"],
+                    })
+            if not self.path.startswith(model_path):
                 self.auxiliary()
                 return
             if "count_tokens" in self.path:
@@ -294,11 +392,11 @@ def run_case(root, directory, cert, key, mode, posture, observe_callers=False, s
                 upstream.close()
 
         def do_POST(self):
-            self.path = urlsplit(self.path).path
+            self.path = urlsplit(self.path)._replace(scheme="", netloc="").geturl()
             super().do_POST()
 
         def do_GET(self):
-            self.path = urlsplit(self.path).path
+            self.path = urlsplit(self.path)._replace(scheme="", netloc="").geturl()
             super().do_GET()
 
     class NoExternalDNS(socketserver.BaseRequestHandler):
@@ -334,12 +432,16 @@ def run_case(root, directory, cert, key, mode, posture, observe_callers=False, s
     env.update(HOME=str(directory / "home"), CLAUDE_CONFIG_DIR=str(directory / "config"),
         TMPDIR=str(directory / "tmp"), CLAUDE_CODE_TMPDIR=str(directory / "tmp"),
         XDG_CONFIG_HOME=str(directory / "home/.config"), XDG_CACHE_HOME=str(directory / "home/.cache"),
-        ANTHROPIC_API_KEY="synthetic-dataflow-key-no-account", ANTHROPIC_BASE_URL="https://api.anthropic.com",
+        ANTHROPIC_API_KEY=FIXTURE_API_KEY,
         CLAUDE_TERMUX_PRIVACY=mode, CLAUDE_TERMUX_DNS_SOCKET=dns_path,
         DISABLE_AUTOUPDATER="1", DISABLE_UPDATES="1", ENABLE_TOOL_SEARCH="false",
         DISABLE_ERROR_REPORTING="1", DISABLE_FEEDBACK_COMMAND="1", CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY="1",
         CLAUDE_CODE_PROXY_RESOLVES_HOSTS="1", NODE_EXTRA_CA_CERTS=str(cert),
         BUN_OPTIONS="--preload " + str(observer), SHELL=os.environ.get("PREFIX", "/data/data/com.termux/files/usr") + "/bin/bash")
+    if model_url is not None:
+        env["ANTHROPIC_BASE_URL"] = model_url
+    if feature_flags_off:
+        env["CLAUDE_CODE_DISABLE_FEATURE_FLAGS"] = "1"
     for name in ("HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy"):
         env[name] = "http://127.0.0.1:" + str(proxy.server_port)
     env["NO_PROXY"] = env["no_proxy"] = "127.0.0.1,localhost"
@@ -377,7 +479,7 @@ def run_case(root, directory, cert, key, mode, posture, observe_callers=False, s
         config = directory / "config"
         (config / ".claude.json").write_text(json.dumps({"hasCompletedOnboarding": True, "theme": "dark",
             "projects": {str(workspace): {"hasTrustDialogAccepted": True}}}))
-        (config / "settings.json").write_text(json.dumps({"apiKeyHelper": "printf '%s' synthetic-dataflow-key-no-account"}))
+        (config / "settings.json").write_text(json.dumps({"apiKeyHelper": "printf '%s' " + FIXTURE_API_KEY}))
         env.pop("ANTHROPIC_API_KEY")
         command[1] = "--bg"
         command[command.index("--setting-sources") + 1] = "user"
@@ -423,8 +525,22 @@ def run_case(root, directory, cert, key, mode, posture, observe_callers=False, s
     primary_model_requests = [row for row in state["model"] if row["synthetic_conversation"]] if background else state["model"]
     if state["exit"] != 0 or not state["completed"] or len(primary_model_requests) != 3 + state["empty_streams"]:
         failures.append("CLI fixture did not complete three model requests")
-    if not background and not state["features"]:
+    if not background and not custom_gateway and not state["features"]:
         failures.append("Feature evaluation path was not exercised")
+    if custom_gateway:
+        model_routes = [r for r in state["requests"] if r["path"] == model_path]
+        if not model_routes or not all(r["model_origin"] and r["method"] == "POST" for r in model_routes):
+            failures.append("The fixture model gateway did not receive every model request")
+        if any(unexpected_auxiliary_content(r) for r in state["requests"]):
+            failures.append("An auxiliary request contained a misplaced fixture API key, prompt or private gateway path")
+        if feature_flags_off and state["features"]:
+            failures.append("Feature evaluation ran with the official feature-fetch switch disabled")
+        state["gateway_surface"] = gateway_surface(state)
+        if gateway_reference is not None:
+            changes = surface_changes(gateway_reference["modes"][mode], state["gateway_surface"])
+            state["gateway_comparison"] = {"reference_claude": gateway_reference["claude"], **changes}
+            if mode == "optional-off" and changes["added"]:
+                failures.append("Unreviewed protected gateway traffic: " + json.dumps(changes["added"], sort_keys=True))
     for index, expected in enumerate(("marker", "file_marker")):
         tool = state["tool_results"].get("toolu_dataflow_" + str(index), {})
         if tool.get("is_error") or not tool.get(expected):
@@ -548,6 +664,7 @@ def main():
     focus.add_argument("--collector-check", action="store_true", help="Dedicated analytics and shared Git capability gate")
     focus.add_argument("--request-check", action="store_true", help="Optional model diagnostics, streaming and recovery gate")
     focus.add_argument("--settings-check", action="store_true", help="Official settings reload during model request preparation")
+    focus.add_argument("--custom-gateway", action="store_true", help="Observe feature requests with a separate local model gateway")
     parser.add_argument("--collector-profile", type=Path, help="Version-verified observer bindings for a historical baseline")
     args = parser.parse_args()
     root = args.root.resolve()
@@ -561,6 +678,13 @@ def main():
         output = Path(tempfile.mkdtemp(prefix="dataflow-", dir=root / "tests"))
     output.chmod(0o700)
     runtime = json.loads((root / "runtime.json").read_text())
+    reference = None
+    if args.custom_gateway or args.request_check:
+        reviewed = json.loads(Path(__file__).with_name("privacy-gateway-reference.json").read_text())
+        if runtime["version"] == reviewed["claude"] and runtime["original_sha256"] != reviewed["original_sha256"]:
+            raise RuntimeError("Gateway reference does not match the official binary for this version")
+        if version_tuple(runtime["version"]) >= version_tuple(reviewed["claude"]):
+            reference = reviewed
     if hashlib.sha256((root / "claude").read_bytes()).hexdigest() != runtime["patched_sha256"]:
         raise RuntimeError("Installed Claude binary differs from its runtime record")
     helper = output / "tls-cert"
@@ -568,6 +692,8 @@ def main():
     cert, key = output / "cert.pem", output / "key.pem"
     hosts = ("api.anthropic.com", "api-staging.anthropic.com", "statsig.anthropic.com", "claude.ai",
              "http-intake.logs.us5.datadoghq.com", "browser-intake-us5-datadoghq.com")
+    if args.custom_gateway or args.request_check:
+        hosts += (GATEWAY_HOST,)
     subprocess.run([str(helper), str(key), str(cert), ",".join("DNS:" + h for h in hosts)], check=True)
     key.chmod(0o600)
     cases = {}
@@ -575,7 +701,15 @@ def main():
             ("standard", "standard", False, False, False), ("optional-off", "optional-off", False, False, False),
             ("optional-off-feature", "optional-off", True, False, False), ("optional-off-callers", "optional-off", False, True, False),
             ("optional-off-project-stop", "optional-off", False, True, True))
-    if args.project_check:
+    gateway_controls = (("gateway-standard", "standard", False, False, False),
+                        ("gateway-protected", "optional-off", False, False, False))
+    if args.custom_gateway:
+        scenarios = (*gateway_controls,
+                     ("gateway-default", "optional-off", False, False, False),
+                     ("gateway-port-path", "optional-off", False, False, False),
+                     ("gateway-hints-off", "optional-off", False, False, False),
+                     ("gateway-flags-off", "optional-off", False, False, False))
+    elif args.project_check:
         scenarios = (("functional-project-detection", "optional-off", False, True, False),)
     elif args.collector_check:
         scenarios = (("dedicated-analytics-collectors", "optional-off", False, True, False),)
@@ -589,6 +723,8 @@ def main():
                      ("request-protected-overrides", "optional-off", False, False, False),
                      ("request-standard-hints-off", "standard", False, False, False),
                      ("request-protected-hints-off", "optional-off", False, False, False))
+        if reference is not None:
+            scenarios += gateway_controls
     elif args.settings_check:
         scenarios = (("settings-standard", "standard", False, False, False),
                      ("settings-standard-safe", "standard", False, False, False),
@@ -597,13 +733,19 @@ def main():
                      ("settings-protected-once", "optional-off", False, False, False),
                      ("settings-protected-fallback", "optional-off", False, False, False))
     for name, mode, posture, callers, stop_project in scenarios:
+        gateway = name.startswith("gateway-")
+        gateway_url = {"gateway-default": None, "gateway-port-path": GATEWAY_URL + ":8443/" + GATEWAY_PATH_MARKER}.get(name, GATEWAY_URL)
         cases[name] = run_case(root, output / name, cert, key, mode, posture, callers, stop_project,
                               args.project_check, args.collector_check, args.collector_profile.resolve() if args.collector_profile else None,
-                              args.request_check or args.settings_check, name.endswith("-once"), name.endswith("-fallback"),
+                              (args.request_check or args.settings_check) and not gateway, name.endswith("-once"), name.endswith("-fallback"),
                               args.settings_check or name.endswith("-overrides"), name.endswith("-hints-off"),
-                              settings_reload=("safe" if name.endswith("-safe") else "full") if args.settings_check else None)
+                              settings_reload=("safe" if name.endswith("-safe") else "full") if args.settings_check else None,
+                              custom_gateway=gateway, gateway_url=gateway_url, feature_flags_off=name == "gateway-flags-off",
+                              gateway_reference=reference if name in ("gateway-standard", "gateway-protected") else None)
         summary = {"case": name, "passed": cases[name]["passed"], "failures": cases[name]["failures"],
                    "model_requests": len(cases[name]["model"]), "event_batches": cases[name]["event_batches"]}
+        if comparison := cases[name].get("gateway_comparison"):
+            summary["gateway_comparison"] = comparison
         if not cases[name]["passed"]:
             # Keep synthetic field names in the installer error if its staging
             # cleanup removes the detailed report. Never print request bodies.

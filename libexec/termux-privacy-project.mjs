@@ -8,8 +8,14 @@ const gradleFiles = ['settings.gradle', 'settings.gradle.kts', 'build.gradle', '
 const appleFolders = ['ios', 'iosapp', 'macos', 'apple'];
 const configFolders = ['config', 'configs', 'configuration', 'configurations', 'xcconfig', 'xcconfigs'];
 const androidPlugin = /\bcom\.android\.(?:application|library|test|dynamic-feature|tools\.build:gradle)\b/;
+const iosBazelLoad = /^load\([^)]{0,500}(?:\/\/apple:ios\.bzl|["']ios_application)["']/m;
 
-export function createProjectClassifier({ context, host, repository, markers }) {
+export function createProjectClassifier({ context, host, repository, markers, checkBazelIos = false }) {
+  async function readText(file) {
+    const text = await repository.readBounded(file, 65536, { noFollow: true }).catch(() => null);
+    return typeof text === 'string' ? text : null;
+  }
+
   async function list(directory, top = false) {
     try {
       const entries = await fs.readdir(directory, { withFileTypes: true });
@@ -26,8 +32,8 @@ export function createProjectClassifier({ context, host, repository, markers }) 
   async function androidAt(view) {
     if (view.files.includes('AndroidManifest.xml')) return true;
     async function matches(name) {
-      const text = await repository.readBounded(path.join(view.directory, name), 65536, { noFollow: true });
-      if (typeof text !== 'string') return false;
+      const text = await readText(path.join(view.directory, name));
+      if (text === null) return false;
       return androidPlugin.test(text.replace(/^[^\S\r\n\u2028\u2029]*(?:#|\/\/).*$/gm, ''));
     }
     for (const name of gradleFiles) {
@@ -91,9 +97,18 @@ export function createProjectClassifier({ context, host, repository, markers }) 
       .filter(name => name.toLowerCase().endsWith('.xcconfig')).sort()
       .map(name => path.join(view.directory, name))).slice(0, 20);
     for (const file of configs) {
-      const text = await repository.readBounded(file, 65536, { noFollow: true }).catch(() => null);
-      if (typeof text !== 'string') unknown = true;
+      const text = await readText(file);
+      if (text === null) unknown = true;
       else if (pattern.test(text.replace(/\/\/.*$/gm, ''))) return true;
+    }
+    if (checkBazelIos) {
+      for (const view of views.filter(Boolean)) {
+        const file = ['BUILD.bazel', 'BUILD'].find(name => view.files.includes(name));
+        if (!file) continue;
+        const text = await readText(path.join(view.directory, file));
+        if (text === null) unknown = true;
+        else if (iosBazelLoad.test(text)) return true;
+      }
     }
     return unknown ? null : false;
   }

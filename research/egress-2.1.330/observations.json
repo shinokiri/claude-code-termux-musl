@@ -1,0 +1,403 @@
+{
+  "claude": "2.1.330",
+  "adapter": "1.7.13",
+  "original_sha256": "986b83557cbd428273c37f35fc08a44fc786077deeb391660884833bc581348a",
+  "date": "2026-11-21",
+  "scope": "Termux phone; synthetic API key, prompt and tools; loopback TLS proxy; no authenticated account or Android TUN observation.",
+  "custom_gateway": {
+    "standard": {
+      "model_host": "model.fixture.invalid",
+      "routes_received": [
+        {
+          "host": "api.anthropic.com",
+          "path": "/api/eval/sdk-zAZezfDKGoZuXXKe",
+          "count": 1
+        },
+        {
+          "host": "api.anthropic.com",
+          "path": "/api/event_logging/v2/batch",
+          "count": 1
+        },
+        {
+          "host": "model.fixture.invalid",
+          "path": "/v1/messages",
+          "count": 3
+        }
+      ],
+      "observed_proxy_tunnels_with_data": {
+        "api.anthropic.com:443": 2,
+        "model.fixture.invalid:443": 3
+      },
+      "feature_checks": [
+        {
+          "host": "api.anthropic.com",
+          "reports_literal_gateway_host": true,
+          "contains_fixture_api_key": false,
+          "contains_fixture_prompt": false
+        }
+      ],
+      "identity_comparisons_within_run": {
+        "device": {
+          "channels": [
+            "event_device",
+            "feature_device",
+            "model_device",
+            "profile_device"
+          ],
+          "distinct_per_channel": {
+            "feature_device": 1,
+            "model_device": 1,
+            "event_device": 1,
+            "profile_device": 1
+          },
+          "same": true
+        },
+        "session": {
+          "channels": [
+            "feature_session",
+            "header_session",
+            "model_session"
+          ],
+          "distinct_per_channel": {
+            "feature_session": 1,
+            "header_session": 1,
+            "model_session": 1
+          },
+          "same": true
+        }
+      },
+      "completed": true,
+      "event_batches": 1
+    },
+    "optional-off": {
+      "model_host": "model.fixture.invalid",
+      "routes_received": [
+        {
+          "host": "api.anthropic.com",
+          "path": "/api/eval/sdk-zAZezfDKGoZuXXKe",
+          "count": 1
+        },
+        {
+          "host": "model.fixture.invalid",
+          "path": "/v1/messages",
+          "count": 3
+        }
+      ],
+      "observed_proxy_tunnels_with_data": {
+        "api.anthropic.com:443": 1,
+        "model.fixture.invalid:443": 3
+      },
+      "feature_checks": [
+        {
+          "host": "api.anthropic.com",
+          "reports_literal_gateway_host": true,
+          "contains_fixture_api_key": false,
+          "contains_fixture_prompt": false
+        }
+      ],
+      "identity_comparisons_within_run": {
+        "device": {
+          "channels": [
+            "feature_device",
+            "model_device",
+            "profile_device"
+          ],
+          "distinct_per_channel": {
+            "feature_device": 1,
+            "model_device": 1,
+            "profile_device": 1
+          },
+          "same": true
+        },
+        "session": {
+          "channels": [
+            "feature_session",
+            "header_session",
+            "model_session"
+          ],
+          "distinct_per_channel": {
+            "feature_session": 1,
+            "header_session": 1,
+            "model_session": 1
+          },
+          "same": true
+        }
+      },
+      "completed": true,
+      "event_batches": 0
+    }
+  },
+  "default_model_host": {
+    "standard": {
+      "completed": true,
+      "model_requests": 3,
+      "event_batches": 2
+    },
+    "optional-off": {
+      "completed": true,
+      "model_requests": 3,
+      "event_batches": 0
+    }
+  },
+  "device_tools": {
+    "background-control": {
+      "exit": 0,
+      "all_descendants_reaped": true,
+      "denied": [
+        {
+          "syscall": 203,
+          "reason": "ipv4-destination",
+          "count": 8
+        },
+        {
+          "syscall": 203,
+          "reason": "system-dns-service",
+          "count": 4
+        },
+        {
+          "syscall": 221,
+          "reason": "real-ssh-and-default-identity-disabled-in-fixture",
+          "count": 2
+        }
+      ],
+      "denied_ip_destinations": [
+        {
+          "syscall": 203,
+          "executable": "git-remote-http",
+          "address": "0.0.0.0",
+          "port": 53,
+          "count": 8
+        }
+      ]
+    },
+    "background-optional": {
+      "exit": 0,
+      "all_descendants_reaped": true,
+      "denied": [
+        {
+          "syscall": 203,
+          "reason": "ipv4-destination",
+          "count": 8
+        },
+        {
+          "syscall": 203,
+          "reason": "system-dns-service",
+          "count": 4
+        },
+        {
+          "syscall": 221,
+          "reason": "real-ssh-and-default-identity-disabled-in-fixture",
+          "count": 2
+        }
+      ],
+      "denied_ip_destinations": [
+        {
+          "syscall": 203,
+          "executable": "git-remote-http",
+          "address": "0.0.0.0",
+          "port": 53,
+          "count": 8
+        }
+      ]
+    },
+    "foreground-optional": {
+      "exit": 0,
+      "all_descendants_reaped": true,
+      "denied": [
+        {
+          "syscall": 203,
+          "reason": "system-dns-service",
+          "count": 1
+        }
+      ],
+      "denied_ip_destinations": []
+    }
+  },
+  "device_guard_source_sha256": "10d9b98c17e6bdeeaff4e4658769578a8ee5315f6a644df64e6399e0701cdded",
+  "default_launcher": {
+    "passed": true,
+    "stored": "optional-off",
+    "observed": {
+      "mode": "optional-off",
+      "ready": true,
+      "version": "2.1.330"
+    },
+    "exit": 0,
+    "version_output": "2.1.330 (Claude Code)"
+  },
+  "gateway_variants": {
+    "gateway-standard": {
+      "mode": "standard",
+      "configured_model_url": "https://model.fixture.invalid",
+      "model_requests": 3,
+      "tool_results": 2,
+      "event_batches": 1,
+      "feature_queries": 1,
+      "feature_checks": [
+        {
+          "host": "api.anthropic.com",
+          "has_api_base_url_host": true,
+          "reports_literal_gateway_host": true,
+          "api_key_locations": [],
+          "contains_fixture_api_key": false,
+          "contains_fixture_prompt": false,
+          "contains_fixture_gateway_path": false
+        }
+      ],
+      "proxy_connect_authorities": {
+        "api.anthropic.com:443": 2,
+        "model.fixture.invalid:443": 3
+      }
+    },
+    "gateway-protected": {
+      "mode": "optional-off",
+      "configured_model_url": "https://model.fixture.invalid",
+      "model_requests": 3,
+      "tool_results": 2,
+      "event_batches": 0,
+      "feature_queries": 1,
+      "feature_checks": [
+        {
+          "host": "api.anthropic.com",
+          "has_api_base_url_host": true,
+          "reports_literal_gateway_host": true,
+          "api_key_locations": [],
+          "contains_fixture_api_key": false,
+          "contains_fixture_prompt": false,
+          "contains_fixture_gateway_path": false
+        }
+      ],
+      "proxy_connect_authorities": {
+        "api.anthropic.com:443": 1,
+        "model.fixture.invalid:443": 3
+      }
+    },
+    "gateway-default": {
+      "mode": "optional-off",
+      "configured_model_url": null,
+      "model_requests": 3,
+      "tool_results": 2,
+      "event_batches": 0,
+      "feature_queries": 1,
+      "feature_checks": [
+        {
+          "host": "api.anthropic.com",
+          "has_api_base_url_host": false,
+          "reports_literal_gateway_host": false,
+          "api_key_locations": [
+            "x-api-key"
+          ],
+          "contains_fixture_api_key": true,
+          "contains_fixture_prompt": false,
+          "contains_fixture_gateway_path": false
+        }
+      ],
+      "proxy_connect_authorities": {
+        "api.anthropic.com:443": 9
+      }
+    },
+    "gateway-port-path": {
+      "mode": "optional-off",
+      "configured_model_url": "https://model.fixture.invalid:8443/fixture-private-prefix",
+      "model_requests": 3,
+      "tool_results": 2,
+      "event_batches": 0,
+      "feature_queries": 1,
+      "feature_checks": [
+        {
+          "host": "api.anthropic.com",
+          "has_api_base_url_host": true,
+          "reports_literal_gateway_host": true,
+          "api_key_locations": [],
+          "contains_fixture_api_key": false,
+          "contains_fixture_prompt": false,
+          "contains_fixture_gateway_path": false
+        }
+      ],
+      "proxy_connect_authorities": {
+        "api.anthropic.com:443": 1,
+        "model.fixture.invalid:8443": 3
+      }
+    },
+    "gateway-hints-off": {
+      "mode": "optional-off",
+      "configured_model_url": "https://model.fixture.invalid",
+      "model_requests": 3,
+      "tool_results": 2,
+      "event_batches": 0,
+      "feature_queries": 1,
+      "feature_checks": [
+        {
+          "host": "api.anthropic.com",
+          "has_api_base_url_host": true,
+          "reports_literal_gateway_host": true,
+          "api_key_locations": [],
+          "contains_fixture_api_key": false,
+          "contains_fixture_prompt": false,
+          "contains_fixture_gateway_path": false
+        }
+      ],
+      "proxy_connect_authorities": {
+        "api.anthropic.com:443": 1,
+        "model.fixture.invalid:443": 3
+      }
+    },
+    "gateway-flags-off": {
+      "mode": "optional-off",
+      "configured_model_url": "https://model.fixture.invalid",
+      "model_requests": 3,
+      "tool_results": 2,
+      "event_batches": 0,
+      "feature_queries": 0,
+      "feature_checks": [],
+      "proxy_connect_authorities": {
+        "model.fixture.invalid:443": 3
+      }
+    }
+  },
+  "gateway_release_check": {
+    "case_count": 11,
+    "all_passed": true,
+    "reference_sha256": "76ae44b1bc36b177fd246bc1e99f4d78e64693624000e1a8d197ef298c4f6813",
+    "fixture_source_sha256": "10d9b98c17e6bdeeaff4e4658769578a8ee5315f6a644df64e6399e0701cdded",
+    "all_descendants_reaped": true,
+    "elapsed_seconds": 73.17,
+    "review_controls_with_altered_reference": {
+      "new-exposure": {
+        "passed": false,
+        "comparison": {
+          "reference_claude": "2.1.330",
+          "added": {
+            "feature_body_fields POST https://api.anthropic.com/api/eval/{sdk-key}": [
+              "attributes.apiBaseUrlHost"
+            ],
+            "proxy_connect_targets": [
+              "api.anthropic.com:443"
+            ]
+          },
+          "removed": {}
+        },
+        "cli_completed": true,
+        "model_requests": 3
+      },
+      "upstream-removal": {
+        "passed": true,
+        "comparison": {
+          "reference_claude": "2.1.330",
+          "added": {},
+          "removed": {
+            "feature_body_fields POST https://api.anthropic.com/api/eval/{sdk-key}": [
+              "attributes.removedFixtureAttribute"
+            ]
+          }
+        },
+        "cli_completed": true,
+        "model_requests": 3
+      }
+    },
+    "regression": {
+      "python": 91,
+      "node": 11
+    }
+  }
+}

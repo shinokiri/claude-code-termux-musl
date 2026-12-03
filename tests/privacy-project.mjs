@@ -64,7 +64,7 @@ export async function projectProbe(profile, protectedMode) {
     }
     return root;
   }
-  async function scan(name, root, expected, options = { fresh: true }, cwd = root, configReads = []) {
+  async function scan(name, root, expected, options = { fresh: true }, cwd = root, configReads = [], bazelReads = []) {
     active = { name, root, operations: [] };
     let value;
     try { value = await context.withDirectory(cwd, () => markers.collect(options)); }
@@ -79,6 +79,8 @@ export async function projectProbe(profile, protectedMode) {
     const operations = observations.at(-1).operations;
     const actualConfigs = operations.filter(item => ['open', 'readFile'].includes(item.operation) && /\.xcconfig$/i.test(item.path));
     assert.deepEqual([...new Set(actualConfigs.map(item => item.path))], configReads, name + ' Xcode configuration reads');
+    const actualBazel = operations.filter(item => ['open', 'readFile'].includes(item.operation) && /(?:^|\/)BUILD(?:\.bazel)?$/.test(item.path));
+    assert.deepEqual([...new Set(actualBazel.map(item => item.path))], bazelReads, name + ' Bazel reads');
     if (protectedMode) {
       for (const operation of operations) {
         assert.ok(!Object.keys(privateFixtures).includes(operation.path), name + ' touched telemetry-only file: ' + operation.path);
@@ -86,7 +88,7 @@ export async function projectProbe(profile, protectedMode) {
       }
       for (const { operation, path: name } of operations) {
         if (operation !== 'open' && operation !== 'readFile') continue;
-        assert.ok(configReads.includes(name) || /(?:^|\/)(?:(?:settings|build)\.gradle(?:\.kts)?|libs\.versions\.toml|project\.pbxproj)$/i.test(name), 'unexpected project content read: ' + name);
+        assert.ok(configReads.includes(name) || bazelReads.includes(name) || /(?:^|\/)(?:(?:settings|build)\.gradle(?:\.kts)?|libs\.versions\.toml|project\.pbxproj)$/i.test(name), 'unexpected project content read: ' + name);
       }
     }
     return value;
@@ -154,6 +156,29 @@ export async function projectProbe(profile, protectedMode) {
       fault = { operation: 'open', path: 'A.xcconfig', code: 'EACCES' };
       await configScan('positive-after-unreadable', { [pbx]: reference, 'A.xcconfig': '', 'B.xcconfig': marker }, true, ['A.xcconfig', 'B.xcconfig']);
       fault = null;
+    }
+    const bazelLoad = 'load("@build_bazel_rules_apple//apple:ios.bzl", "ios_framework")';
+    if (profile.project_detection?.bazel_ios_load) {
+      async function bazelScan(label, files, ios, reads, links = {}) {
+        const root = await fixture(files, links);
+        await scan('bazel-' + label, root, [ios, false], undefined, root, [], reads);
+      }
+      await bazelScan('root', { BUILD: bazelLoad }, true, ['BUILD']);
+      await bazelScan('nested-symbol', { 'iOS/BUILD.bazel': 'load("//other:rules.bzl", "ios_application")' }, true, ['iOS/BUILD.bazel']);
+      await bazelScan('priority', { BUILD: bazelLoad, 'BUILD.bazel': '# comment\n' }, false, ['BUILD.bazel']);
+      await bazelScan('anchored', { BUILD: '# ' + bazelLoad + '\n ios_application(name="x")' }, false, ['BUILD']);
+      await bazelScan('length', { BUILD: 'load("' + 'a'.repeat(501) + '//apple:ios.bzl")' }, false, ['BUILD']);
+      await bazelScan('read-limit', { BUILD: '\n'.repeat(65536) + bazelLoad }, false, ['BUILD']);
+      await bazelScan('scope', { 'third_party/BUILD': bazelLoad }, false, []);
+      await bazelScan('link', { data: bazelLoad }, false, [], { BUILD: 'data' });
+      await bazelScan('xcode-first', { BUILD: bazelLoad, 'App.xcodeproj/project.pbxproj': 'SDKROOT = iphoneos;' }, true, []);
+      const retry = await fixture({ BUILD: bazelLoad });
+      fault = { operation: 'open', path: 'BUILD', code: 'EACCES' };
+      await scan('bazel-unreadable', retry, [null, false], undefined, retry, [], ['BUILD']);
+      fault = null;
+      await scan('bazel-retry', retry, [true, false], {}, retry, [], ['BUILD']);
+    } else {
+      await scan('older-release-ignores-bazel-ios', await fixture({ BUILD: bazelLoad }), [false, false]);
     }
     await scan('android-read-limit', await fixture({ 'build.gradle': 'x'.repeat(66000) + '\ncom.android.application' }), [false, false]);
     const changing = await fixture();

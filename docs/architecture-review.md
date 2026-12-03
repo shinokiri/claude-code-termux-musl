@@ -1,5 +1,7 @@
 # 适配层与隐私数据流审计
 
+2026-11-21 的设备复测记录了自定义模型网关域名如何进入功能开关查询，并核对了后台工具的连接来源和近八次已验版本的规则变化。[Claude 2.1.330 出站行为复测](https://github.com/shinokiri/claude-code-termux-musl/blob/adapter-v1.7.14/research/egress-2.1.330/README.md)
+
 ## 2026-10-12：1.7.3 收尾复查
 
 本次以已安装的适配器 **1.7.3**、Claude **2.1.296 / Bun 1.4.3** 为准，重新审查相对

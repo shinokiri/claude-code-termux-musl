@@ -131,6 +131,7 @@ async function install() {
   const { createProjectClassifier } = await import('./termux-privacy-project.mjs');
   await replace('projectMarkers', { collect: createProjectClassifier({
     context: await roleModule(profile, 'projectContext'),
+    checkBazelIos: profile.project_detection?.bazel_ios_load === true,
     host: await roleModule(profile, profile.modules.projectHost ? 'projectHost' : 'projectContext'),
     repository: await roleModule(profile, 'projectRepository'),
     // Some releases export a separate evidence parser, others export it alongside the collector.
@@ -231,24 +232,32 @@ async function install() {
         telemetry: [], env: { reads: [], writes: [] } }, files: {},
     }));
   } });
-  const sdkPath = profile.modules.metricSdk.path;
-  const sdk = await import(sdkPath);
-  const sdkName = profile.bindings.metricSdk.sdk;
-  const originalMetrics = sdk[sdkName]();
-  // Cover consumers of the same SDK that do not use initializeTelemetry().
-  originalMetrics.MeterProvider.prototype.getMeter = () => meter;
-  mock.module(sdkPath, () => ({ ...sdk, [sdkName]: () => ({ ...originalMetrics, MeterProvider }) }));
-  for (const signal of ['log', 'metric', 'trace']) {
-    const name = { log: 'OTLPLogExporter', metric: 'OTLPMetricExporter', trace: 'OTLPTraceExporter' }[signal];
-    for (const transport of ['Json', 'Proto', 'Grpc']) {
-      const entry = profile.modules[signal + transport];
-      const original = await import(entry.path);
-      const exports = original[name] ? original : original.default;
-      if (typeof exports?.[name] !== 'function') throw Error('Unsupported ' + signal + transport + ' exporter');
-      // Also cover already-created references before changing module bindings.
-      exports[name].prototype.export = Exporter.prototype.export;
-      mock.module(entry.path, () => ({ ...original, [name]: Exporter,
-        ...('default' in original ? { default: { ...original.default, [name]: Exporter } } : {}) }));
+  if (profile.modules.otlpHttp) {
+    const sdk = await roleModule(profile, 'metricSdk');
+    sdk.meterProvider.prototype.getMeter = () => meter;
+    sdk.exporter.prototype.export = Exporter.prototype.export;
+    await replace('metricSdk', { meterProvider: MeterProvider, exporter: Exporter });
+    // The upstream factories construct transports and can read endpoint and TLS
+    // configuration eagerly. Stop before constructing either transport.
+    for (const factory of ['otlpHttp', 'otlpGrpc']) await replace(factory, { create: () => new Exporter() });
+  } else {
+    const sdkPath = profile.modules.metricSdk.path;
+    const sdk = await import(sdkPath);
+    const sdkName = profile.bindings.metricSdk.sdk;
+    const originalMetrics = sdk[sdkName]();
+    originalMetrics.MeterProvider.prototype.getMeter = () => meter;
+    mock.module(sdkPath, () => ({ ...sdk, [sdkName]: () => ({ ...originalMetrics, MeterProvider }) }));
+    for (const signal of ['log', 'metric', 'trace']) {
+      const name = { log: 'OTLPLogExporter', metric: 'OTLPMetricExporter', trace: 'OTLPTraceExporter' }[signal];
+      for (const transport of ['Json', 'Proto', 'Grpc']) {
+        const entry = profile.modules[signal + transport];
+        const original = await import(entry.path);
+        const exports = original[name] ? original : original.default;
+        if (typeof exports?.[name] !== 'function') throw Error('Unsupported ' + signal + transport + ' exporter');
+        exports[name].prototype.export = Exporter.prototype.export;
+        mock.module(entry.path, () => ({ ...original, [name]: Exporter,
+          ...('default' in original ? { default: { ...original.default, [name]: Exporter } } : {}) }));
+      }
     }
   }
 
