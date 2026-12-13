@@ -54,17 +54,35 @@ def supported(release, record=None):
     if record is None:
         record = json.loads((release / "runtime/runtime.json").read_text())
     profile = json.loads(profile_file.read_text())
+    if profile.get("runtime") == "aot-arm64-v1":
+        import termux_aot
+        binary = release / "runtime/claude"
+        return (record.get("privacy") == termux_aot.RUNTIME and record.get("version") == termux_aot.VERSION
+                and record.get("privacy_mode") == "optional-off"
+                and profile.get("policy_revision", 0) >= REQUIRED_POLICY_REVISION
+                and profile == termux_aot.profile_for(termux_aot.VERSION)
+                and record.get("original_sha256") == profile["original_sha256"]
+                and record.get("privacy_profile_sha256") == termux_aot.PROFILE
+                and binary.is_file() and not binary.is_symlink() and not binary.parent.is_symlink())
     return (profile.get("policy_revision", 0) >= REQUIRED_POLICY_REVISION
             and record.get("privacy") == "optional-v1" and record.get("version") == profile["claude"]
             and record.get("original_sha256") == profile["original_sha256"])
 
 
 def require_support(release, mode, record=None):
+    if record is None:
+        record = json.loads((release / "runtime/runtime.json").read_text())
+    if record.get("privacy_mode") and record["privacy_mode"] != mode:
+        raise RuntimeError("This Claude AOT build has one installed reporting mode. Reinstall for a different mode.")
     if mode == "optional-off" and not supported(release, record):
         raise RuntimeError("Candidate has no verified optional-off privacy profile at the required coverage level; current version and policy were kept")
 
 
 def status(data, release):
+    record = json.loads((release / "runtime/runtime.json").read_text())
+    if record.get("privacy_mode"):
+        return {"mode": record["privacy_mode"], "configured_mode": read_mode(data), "supported": supported(release),
+                "selection": "install-time", "scope": "Known optional reporters; business traffic remains"}
     return {"mode": read_mode(data), "supported": supported(release),
             "scope": "Known optional reporters; business traffic and server-side collection remain",
             "existing_processes": "Restart Claude processes after changing mode"}
@@ -74,6 +92,8 @@ def set_mode(data, release, mode):
     if mode not in MODES:
         raise RuntimeError("Invalid privacy mode")
     require_support(release, mode)
+    if json.loads((release / "runtime/runtime.json").read_text()).get("privacy_mode"):
+        return status(data, release)
     if mode == "optional-off":
         # Exercise actual native loading, producers, exporters, workers and
         # self-spawning before committing the user's selection.

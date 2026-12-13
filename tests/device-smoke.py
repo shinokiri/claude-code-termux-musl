@@ -82,7 +82,9 @@ def main():
     parser.add_argument("--privacy", choices=("standard", "optional-off"), default="standard")
     parser.add_argument("--raw-body-test", action="store_true", help="Positive control for opt-in raw API file recording")
     args = parser.parse_args()
+    from aot_observe import Processes, is_aot
     root = args.root.resolve()
+    aot = is_aot(root)
     native_execution = (root / "libtermux-musl-compat.so").is_file()
     runs = root / "tests"
     runs.mkdir(exist_ok=True)
@@ -252,7 +254,10 @@ for line in sys.stdin:
         for path in (config / ".claude.json",):
             path.write_text(json.dumps(profile))
         wrapper = run / "record-wrapper"
-        if native_execution:
+        if aot:
+            # The image ignores BUN_OPTIONS. Observe the fixture workers externally.
+            pass
+        elif native_execution:
             probe = run / "record-process.mjs"
             probe.write_text("import fs from 'node:fs';\n"
                              + "const record = {pid:process.pid, start:fs.readFileSync('/proc/self/stat','utf8').split(')')[1].trim().split(/\\s+/)[19], "
@@ -275,7 +280,7 @@ for line in sys.stdin:
         settings["apiKeyHelper"] = "printf '%s' local-test-key-no-account"
         env.pop("ANTHROPIC_API_KEY")
         (config / "settings.json").write_text(json.dumps(settings))
-    if args.privacy == "optional-off":
+    if args.privacy == "optional-off" and not aot:
         observer = run / "privacy-observer.mjs"
         observer.write_text("import fs from 'node:fs';\n"
                             + "process.on('exit', () => { const state=globalThis[Symbol.for('claude-termux.privacy.v1')]; "
@@ -310,6 +315,7 @@ for line in sys.stdin:
         command.remove("--no-session-persistence")
         command.remove("--verbose")
     print("Testing in", run, flush=True)
+    monitor = Processes(root, env["CLAUDE_CONFIG_DIR"]).start() if aot else None
     start = time.monotonic()
     try:
         result = subprocess.run(command, env=env, cwd=workspace, capture_output=True, text=True, timeout=90)
@@ -329,6 +335,8 @@ for line in sys.stdin:
                                     env=env, cwd=workspace, capture_output=True, text=True, timeout=15)
             (run / "daemon-status.txt").write_text(status.stdout + status.stderr)
             calls = run / "wrapper-calls.jsonl"
+            if monitor:
+                calls.write_text("".join(json.dumps(r) + "\n" for r in monitor.stop()))
             records = [json.loads(line) for line in calls.read_text().splitlines()] if calls.exists() else []
             state["background_spawns"] = [record["kind"] for record in records]
             if native_execution:
@@ -344,6 +352,11 @@ for line in sys.stdin:
         (run / "stderr.txt").write_bytes(error.stderr or b"")
         state.update(returncode="timeout", seconds=90)
     finally:
+        if monitor:
+            state["observed_processes"] = monitor.stop()
+            if args.background:
+                (run / "wrapper-calls.jsonl").write_text("".join(
+                    json.dumps(r) + "\n" for r in state["observed_processes"]))
         if args.background:
             state["background_cleanup"] = clean_test_processes(run / "wrapper-calls.jsonl")
         server.shutdown()
@@ -353,7 +366,13 @@ for line in sys.stdin:
         dns_directory.cleanup()
     state['dns_queries'] = dns_requests
     failures = []
-    if args.privacy == "optional-off":
+    if aot:
+        observed = state["observed_processes"]
+        if not observed or any(r["mode"] != args.privacy or not r["native"] for r in observed):
+            failures.append("Did not observe the requested Claude image and native bridge")
+        if args.privacy == "optional-off" and any(r["broadFlags"] for r in observed):
+            failures.append("A broad telemetry flag was present")
+    elif args.privacy == "optional-off":
         observations = run / "privacy-observed.jsonl"
         records = [json.loads(line) for line in observations.read_text().splitlines()] if observations.exists() else []
         state["privacy_processes"] = records

@@ -28,6 +28,58 @@ static void privacy_env(const char *name, const char *value) {
     if (setenv(name, value, 1)) privacy_failure("cannot initialize environment");
 }
 
+#ifdef CLAUDE_AOT_SITES
+#include <stdint.h>
+/* One immutable image per install. Match every reviewed word on startup,
+ * including direct exec and self-spawns that discard the environment. */
+static const struct { uint32_t offset, standard, private; } reporting_sites[] = {
+#include CLAUDE_AOT_SITES
+};
+
+static void verify_image(int optional_off) {
+    int fd = open("/proc/self/exe", O_RDONLY | O_CLOEXEC);
+    if (fd < 0) privacy_failure("cannot verify reporting controls");
+    for (size_t i = 0; i < sizeof(reporting_sites)/sizeof(reporting_sites[0]); i++) {
+        uint32_t word, expected = optional_off ? reporting_sites[i].private : reporting_sites[i].standard;
+        if (pread(fd, &word, sizeof(word), reporting_sites[i].offset) != sizeof(word) || word != expected)
+            privacy_failure("Claude image does not match the selected policy; reinstall for this mode");
+    }
+    close(fd);
+}
+
+/* The launcher passes sanitized settings via anonymous read-only files.
+ * Keep them available to Claude, but never pass the descriptors to its tools. */
+static void protect_settings_fds(void) {
+    const char *list = getenv("CLAUDE_TERMUX_SETTINGS_FDS");
+    if (!list) return;
+    while (*list) {
+        char *end = NULL;
+        long fd = strtol(list, &end, 10);
+        struct stat file;
+        if (end == list || (*end && *end != ',') || fd < 3 || fd > INT32_MAX ||
+            fstat((int)fd, &file) || !S_ISREG(file.st_mode) || file.st_nlink ||
+            file.st_uid != getuid() || (fcntl((int)fd, F_GETFL) & O_ACCMODE) != O_RDONLY ||
+            fcntl((int)fd, F_SETFD, FD_CLOEXEC))
+            privacy_failure("invalid private settings descriptor");
+        list = *end ? end + 1 : end;
+    }
+    unsetenv("CLAUDE_TERMUX_SETTINGS_FDS");
+}
+
+static void private_environment(void) {
+    protect_settings_fds();
+    privacy_env("DISABLE_ERROR_REPORTING", "1");
+    privacy_env("DISABLE_FEEDBACK_COMMAND", "1");
+    privacy_env("CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY", "1");
+    privacy_env("OTEL_LOG_RAW_API_BODIES", "false");
+    privacy_env("OTEL_LOG_USER_PROMPTS", "false");
+    privacy_env("OTEL_LOG_ASSISTANT_RESPONSES", "false");
+    privacy_env("OTEL_LOG_TOOL_CONTENT", "false");
+    privacy_env("OTEL_LOG_TOOL_DETAILS", "false");
+    privacy_env("OTEL_LOG_MANAGED_SETTINGS", "false");
+}
+#endif
+
 __attribute__((constructor)) static void privacy_initialize(void) {
     char selected[64] = "standard";
     const char *mode = getenv("CLAUDE_TERMUX_PRIVACY");
@@ -45,10 +97,16 @@ __attribute__((constructor)) static void privacy_initialize(void) {
         mode = selected;
     }
     if (strcmp(mode, "standard") && strcmp(mode, "optional-off")) privacy_failure("expected standard or optional-off");
+#ifdef CLAUDE_AOT_SITES
+    verify_image(!strcmp(mode, "optional-off"));
+#endif
     privacy_env("CLAUDE_TERMUX_PRIVACY_ACTIVE", mode);
     if (!strcmp(mode, "standard")) return;
     privacy_enabled = 1;
     privacy_env("CLAUDE_TERMUX_PRIVACY", "optional-off");
+#ifdef CLAUDE_AOT_SITES
+    private_environment();
+#else
     if (access(PRIVACY_PRELOAD, R_OK)) privacy_failure("preload file missing");
     privacy_env("CLAUDE_TERMUX_PRIVACY_TARGET", CLAUDE_BINARY);
     privacy_env("CLAUDE_TERMUX_PRIVACY_PRELOAD", PRIVACY_PRELOAD);
@@ -68,4 +126,5 @@ __attribute__((constructor)) static void privacy_initialize(void) {
     *p = 0;
     privacy_env("BUN_OPTIONS", options);
     free(options);
+#endif
 }

@@ -260,17 +260,17 @@ def source_files():
     files += ["docs/audits/2.1.321-privacy-update.json"]
     files += ["docs/audits/2.1.326-privacy-update.json"]
     files += ["docs/audits/2.1.330-privacy-update.json"]
-    files += ["docs/audits/2.1.335-privacy-update.json"]
+    files += ["docs/audits/2.1.335-privacy-update.json", "docs/audits/2.1.346-privacy-update.json"]
     files += ["bin/" + name for name in BINARIES]
     files += ["libexec/" + name for name in ("termux-exec.c", "termux-http-proxy.c", "termux-musl-dns.c", "termux-musl-resolver.c", "termux_launch.py", "termux_manage.py", "termux_update.py", "termux_proxy.py", "termux_storage.py")]
-    files += ["libexec/" + name for name in ("termux-privacy.c", "termux-privacy.mjs", "termux-privacy-network.cjs", "privacy-profile.json", "termux_privacy.py")]
+    files += ["libexec/" + name for name in ("termux-privacy.c", "termux_aot.py", "termux_request_settings.py", "termux-privacy.mjs", "termux-privacy-network.cjs", "privacy-profile.json", "termux_privacy.py")]
     files += ["libexec/" + name for name in ("termux_trust.py", "release-signature.cjs", "release-keys.json")]
     files += ["libexec/termux-privacy-profile.mjs", "libexec/termux-privacy-project.mjs", "libexec/termux-privacy-requests.mjs"]
     files += [str(path.relative_to(APP)) for path in sorted((APP / "libexec/privacy-profiles").glob("*.json"))]
     files += ["tools/" + name for name in ("prepare-runtime.py", "patch-runtime.py", "build-bridges.py", "install-user.py")]
     files += ["tests/" + name for name in ("native-exec-smoke.py", "native-exec-probe.mjs", "native-exec-driver.c", "device-smoke.py", "proxy-smoke.py", "process-wrapper-smoke.py", "dns-smoke.py", "dns-probe.mjs", "dns-worker.mjs", "network-smoke.py", "network-probe.mjs", "tls-cert.c")]
     files += ["tests/" + name for name in ("privacy-smoke.py", "privacy-probe.mjs", "privacy-plugin.mjs", "privacy-project.mjs", "privacy-collectors.mjs", "privacy-requests.mjs", "privacy-artifacts.mjs", "privacy-query-probe.mjs", "privacy-receiver.cjs", "privacy-worker.mjs", "privacy-child.mjs")]
-    files += ["tests/release-lease-smoke.py", "tests/privacy-settings-probe.mjs"]
+    files += ["tests/release-lease-smoke.py", "tests/privacy-settings-probe.mjs", "tests/aot_observe.py", "tests/aot_control.py", "tests/aot-smoke.py"]
     files += ["tests/fixture_runtime.py", "tests/fixture-guard.c"]
     files += ["tests/privacy-dataflow.py", "tests/privacy-caller-probe.mjs", "tests/privacy-dataflow-profile.json"]
     files += ["tests/privacy-gateway-reference.json"]
@@ -290,9 +290,19 @@ def accept(release):
     """Exercise the real candidate before any live release pointer changes."""
     runtime = release / "runtime"
     record = read_json(runtime / "runtime.json")
-    data = Path(read_json(release / "installation.json")["data_dir"])
-    privacy.require_support(release, privacy.read_mode(data), record)
+    installation = read_json(release / "installation.json")
+    data = Path(installation["data_dir"])
+    mode = privacy.read_mode(data)
+    if not (release / "files.json").exists():
+        mode = installation.get("privacy_mode", mode)
+    privacy.require_support(release, mode, record)
     preparer().check_runtime(runtime / "claude", runtime, record["version"])
+    if record.get("privacy") == "aot-arm64-v1":
+        spec = importlib.util.spec_from_file_location("aot_control", APP / "tests/aot_control.py")
+        control = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(control)
+        with control.reference(runtime, record) as images:
+            return accept_aot(release, record, images)
     native_execution = record.get("execution") == "native-v1"
     native = native_execution or (runtime / "libtermux-musl-dns.so").is_file()
     proxy_options = [] if native else ["--with-proxy"]
@@ -316,13 +326,42 @@ def accept(release):
                    ("privacy_raw_body_control", "device-smoke.py", ["--raw-body-test"]),
                    ("privacy_tools", "device-smoke.py", ["--privacy", "optional-off"]),
                    ("privacy_background", "device-smoke.py", ["--privacy", "optional-off", "--background"])]
+    return run_checks(release, record, [(name, script, options, runtime) for name, script, options in checks])
+
+
+def accept_aot(release, record, images):
+    runtime = release / "runtime"
+    standard, protected = images["standard"], images["optional-off"]
+    alternate = protected if runtime == standard else standard
+    private = ["--privacy", "optional-off"]
+    checks = [
+        ("release_lease", "aot-smoke.py", ["--check", "lease"], runtime),
+        ("native_execution", "aot-smoke.py", ["--check", "native"], runtime),
+        ("network", "network-smoke.py", [], runtime),
+        ("tools", "device-smoke.py", [], standard),
+        ("self_spawn_tools", "device-smoke.py", [*private, "--process-wrapper"], protected),
+        ("background_tools", "device-smoke.py", ["--background"], standard),
+        ("process_wrapper", "aot-smoke.py", ["--check", "wrapper"], runtime),
+        ("privacy", "aot-smoke.py", ["--check", "image"], runtime),
+        ("privacy_raw_body_control", "device-smoke.py", ["--raw-body-test"], standard),
+        ("privacy_tools", "device-smoke.py", private, protected),
+        ("privacy_background", "device-smoke.py", [*private, "--background"], protected),
+    ]
+    for name, flag in (("project", "project-check"), ("collectors", "collector-check"),
+                       ("requests", "request-check"), ("settings", "settings-check"),
+                       ("exporters", "exporter-check"), ("gateway", "custom-gateway")):
+        checks.append(("privacy_" + name, "privacy-dataflow.py", ["--control-root", str(alternate), "--" + flag], runtime))
+    run_checks(release, record, checks)
+
+
+def run_checks(release, record, checks):
     reports = {}
     fixture = fixture_runner()
-    for name, script, options in checks:
+    for name, script, options, runtime in checks:
         report = release / (name + ".json")
         command = [sys.executable, str(release / "tests" / script), "--root", str(runtime), "--report", str(report), *options]
         # Also wrap historical test scripts when validating a rollback target.
-        result = fixture.run(command, capture_output=True, text=True, timeout=120)
+        result = fixture.run(command, capture_output=True, text=True, timeout=240 if script == "privacy-dataflow.py" else 120)
         if result.returncode:
             raise RuntimeError("Candidate rejected by " + name + ":\n" + result.stdout[-6000:] + result.stderr[-2000:])
         reports[name] = read_json(report)
@@ -344,7 +383,7 @@ def seal(release):
         if relative.parts[0] == "runtime" and str(relative) not in (
             "runtime/claude", "runtime/claude-dispatch", "runtime/termux-shell", "runtime/termux-http-proxy", "runtime/libtermux-musl-dns.so", "runtime/libtermux-musl-compat.so", "runtime/libtermux-bionic-exec.so", "runtime/lib/ld-musl-aarch64.so.1", "runtime/runtime.json"):
             continue
-        if relative.name not in ("files.json", "acceptance.json", "tools.json", "self_spawn_tools.json", "background_tools.json", "process_wrapper.json", "dns.json", "network.json", "native_execution.json", "release_lease.json", "privacy.json", "privacy_project.json", "privacy_collectors.json", "privacy_requests.json", "privacy_settings.json", "privacy_raw_body_control.json", "privacy_tools.json", "privacy_background.json"):
+        if relative.name not in ("files.json", "acceptance.json", "tools.json", "self_spawn_tools.json", "background_tools.json", "process_wrapper.json", "dns.json", "network.json", "native_execution.json", "release_lease.json", "privacy.json", "privacy_project.json", "privacy_collectors.json", "privacy_requests.json", "privacy_settings.json", "privacy_exporters.json", "privacy_gateway.json", "privacy_raw_body_control.json", "privacy_tools.json", "privacy_background.json"):
             files[str(relative)] = prepare.digest(path).hex()
     atomic_json(release / "files.json", files)
 
@@ -384,11 +423,39 @@ def promote_with_settings(data, release, config, *, native):
         raise
 
 
-def install(data, config, bin_dir, version):
+@contextmanager
+def install_preference(data, before, selected):
+    """Change the preference only for a validated, explicit reinstall."""
+    if privacy.read_mode(data) != before:
+        raise RuntimeError("Reporting preference changed during the install; keeping the current release")
+    if before == selected:
+        yield
+        return
+    path = data / "privacy-mode"
+    original, updated = optional_bytes(path), (selected + "\n").encode()
+    if not atomic_write(path, updated, expected=original):
+        raise RuntimeError("Reporting preference changed during the install")
+    try:
+        yield
+    except BaseException:
+        if original is None:
+            if optional_bytes(path) == updated:
+                path.unlink(missing_ok=True)
+        else:
+            atomic_write(path, original, expected=updated)
+        raise
+
+
+def install(data, config, bin_dir, version, *, requested_mode=None):
     check_requirements()
     if not re.fullmatch(r"\d+\.\d+\.\d+", version):
         raise RuntimeError("Specify an exact numeric Claude Code version")
-    if privacy.read_mode(data) == "optional-off" and version not in privacy.profiles(APP):
+    previous_mode = privacy.read_mode(data)
+    mode = requested_mode if requested_mode is not None else previous_mode
+    profile = privacy.profiles(APP).get(version, {})
+    if requested_mode is not None and (mode not in privacy.MODES or profile.get("runtime") != "aot-arm64-v1"):
+        raise RuntimeError("--privacy is for an installation with a reviewed AOT reporting profile")
+    if mode == "optional-off" and not profile:
         raise RuntimeError("Requested Claude version has no verified optional-off profile; no download or build started")
     check_links(data, bin_dir)
     check_settings(config, data)
@@ -400,13 +467,16 @@ def install(data, config, bin_dir, version):
     if (data / "releases").is_dir():
         from termux_storage import collect
         atomic_json(data / "gc-status.json", collect(data, apply=True))
-    if shutil.disk_usage(data).free < 512 * 1024 * 1024:
-        raise RuntimeError("At least 512 MiB of free space is required to stage an update; the current version was kept")
+    required = 800 if profile.get("runtime") == "aot-arm64-v1" else 512
+    if shutil.disk_usage(data).free < required * 1024 * 1024:
+        raise RuntimeError(f"At least {required} MiB of free space is required to stage an update; the current version was kept")
     release = data / "releases" / (version + "-" + uuid.uuid4().hex[:10])
     release.mkdir(parents=True, mode=0o700)
     installed = False
     try:
         installation = {"schema": 1, "data_dir": str(data), "config_dir": str(config), "bin_dir": str(bin_dir)}
+        if profile.get("runtime") == "aot-arm64-v1":
+            installation["privacy_mode"] = mode
         snapshot(release, installation)
         privacy.select_profile(release, version)
         runtime = release / "runtime"
@@ -416,7 +486,7 @@ def install(data, config, bin_dir, version):
         seal(release)
         config.mkdir(parents=True, exist_ok=True, mode=0o700)
         bin_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
-        with prepare_command_links(data, bin_dir):
+        with prepare_command_links(data, bin_dir), install_preference(data, previous_mode, mode):
             promote_with_settings(data, release, config, native=True)
             installed = True
         from termux_storage import collect
@@ -484,6 +554,7 @@ def main():
     parser.add_argument("--config-dir", type=Path, default=values["config_dir"])
     parser.add_argument("--bin-dir", type=Path, default=values["bin_dir"])
     parser.add_argument("--version")
+    parser.add_argument("--privacy", choices=privacy.MODES, help="Choose a reporting mode at AOT installation time")
     parser.add_argument("--channel", choices=("latest", "stable"))
     parser.add_argument("--check", action="store_true", help="Check available updates without installing")
     parser.add_argument("--apply", action="store_true", help="Remove eligible inactive releases (gc only)")
@@ -492,6 +563,8 @@ def main():
     parser.add_argument("--lock-fd", type=int, help=argparse.SUPPRESS)
     args = parser.parse_args()
     cleanup_after = args.command in ("install", "update", "_auto-update", "rollback") and not args.check and args.lock_fd is None
+    if args.privacy and args.command != "install":
+        parser.error("--privacy is only valid for install")
     if args.apply and args.command != "gc":
         parser.error("--apply is only valid for gc")
     if args.with_proxy and args.command != "test":
@@ -541,7 +614,8 @@ def main():
                 raise RuntimeError("Current manager exited with code " + str(result.returncode))
             return data if cleanup_after else None
         if args.command == "install":
-            install(data, config, bin_dir, updates.resolve_version(args.version or args.channel or "latest"))
+            install(data, config, bin_dir, updates.resolve_version(args.version or args.channel or "latest"),
+                    requested_mode=args.privacy)
             if not (data / "update-settings.json").exists():
                 settings = updates.settings(data)
                 settings["channel"] = args.channel or "latest"

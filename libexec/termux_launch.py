@@ -125,6 +125,11 @@ def main(process_wrapper=False):
             # process. A Bionic library handles the reverse boundary in tools.
             env.pop("LD_PRELOAD", None)
             env.pop("LD_LIBRARY_PATH", None)
+            if (root / "runtime.json").is_file():
+                record = json.loads((root / "runtime.json").read_text())
+                if record.get("privacy_mode") == "optional-off":
+                    from termux_request_settings import prepare
+                    prepare(arguments, env)
             os.execve(str(root / "claude"), arguments, env)
         os.execve(str(root / "claude-dispatch"), arguments, env)
     finally:

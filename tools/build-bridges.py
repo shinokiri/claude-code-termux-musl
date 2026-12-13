@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import subprocess
 import tarfile
+import sys
 import tempfile
 
 REPO = Path(__file__).resolve().parents[1]
@@ -16,7 +17,11 @@ MUSL_HEADERS = {
 }
 
 
-def build_compat(root, cache, prefix):
+def build_compat(root, cache, prefix, version=None):
+    sys.path.insert(0, str(REPO / "libexec"))
+    import termux_aot
+    profile = termux_aot.profile_for(version)
+    aot = []
     spec = importlib.util.spec_from_file_location("prepare_runtime", REPO / "tools/prepare-runtime.py")
     prepare = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(prepare)
@@ -46,6 +51,10 @@ def build_compat(root, cache, prefix):
                     with stream.extractfile(entry) as source:
                         target.write_bytes(source.read())
         resources = subprocess.check_output(["clang", "-print-resource-dir"], text=True).strip()
+        if profile:
+            header = Path(directory) / "termux-aot-sites.h"
+            header.write_text(termux_aot.guard_header(profile))
+            aot = ["-DCLAUDE_AOT_SITES=" + json.dumps(str(header))]
         output = root / "libtermux-musl-compat.so.new"
         subprocess.run(["clang", "--target=aarch64-linux-musl", "-nostdlib", "-nostdinc",
                         "-isystem", resources + "/include", "-isystem", str(headers / "usr/include"),
@@ -55,7 +64,7 @@ def build_compat(root, cache, prefix):
                         "-DBIONIC_EXEC_LIBRARY=" + json.dumps(str(root / "libtermux-bionic-exec.so")),
                         "-DPRIVACY_MODE_FILE=" + json.dumps(str(privacy_mode)),
                         "-DPRIVACY_PRELOAD=" + json.dumps(str(privacy_preload)),
-                        "-DCLAUDE_BINARY=" + json.dumps(str(root / "claude")),
+                        "-DCLAUDE_BINARY=" + json.dumps(str(root / "claude")), *aot,
                         "-DRELEASE_LEASE=" + json.dumps(str(lease)),
                         "-o", str(output), str(REPO / "libexec/termux-exec.c"),
                         str(REPO / "libexec/termux-privacy.c"),
@@ -82,13 +91,17 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, default=REPO / "build/runtime")
     parser.add_argument("--cache", type=Path)
+    parser.add_argument("--version")
     args = parser.parse_args()
     root = args.root.resolve()
     prefix = Path(os.environ.get("PREFIX", "/data/data/com.termux/files/usr"))
     root.mkdir(parents=True, exist_ok=True, mode=0o700)
     if (root.parent / "files.json").exists():
         raise RuntimeError("Build in a new candidate directory; installed releases are immutable")
-    build_compat(root, args.cache or root / "downloads", prefix)
+    version = args.version
+    if version is None and (root / "runtime.json").is_file():
+        version = json.loads((root / "runtime.json").read_text())["version"]
+    build_compat(root, args.cache or root / "downloads", prefix, version)
 
 
 if __name__ == "__main__":

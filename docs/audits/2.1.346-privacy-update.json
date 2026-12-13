@@ -1,0 +1,311 @@
+{
+  "schema": 1,
+  "date": "2026-12-13",
+  "adapter": "1.8.0",
+  "claude": "2.1.346",
+  "platform": "Android ARM64 Termux",
+  "bun": "1.4.6",
+  "package": {
+    "name": "@anthropic-ai/claude-code-linux-arm64-musl",
+    "npm_integrity": "sha512-VpilL1Xw31Qhr4LjbvZHbF9dEPTnD2wiLN6QgKhH8F+dnMYefv3kJ6Lhh896kdm9d6YdMCGDIieWollh63y6JA==",
+    "official_sha256": "316c7820a6f841eb7cffb2613ac39fe37d921d8e440a47d4b8f9c003c67ccbb5",
+    "official_size": 323383592,
+    "upstream_commit": "196f1b6ab6d552e5b8ada44585a9356eef47b312"
+  },
+  "implementation": {
+    "runtime": "aot-arm64-v1",
+    "policy_revision": 8,
+    "profile_sha256": "2d3880dec5fcb6d3402ecc816c1748528a9b56391997c1f12c13c3b472f2b9d1",
+    "standard_application_code_sha256": "ec79f20a71537fd0e945cc5b3e2bd50135ea5240f22109503c4a51cc118623b0",
+    "protected_application_code_sha256": "ede1fd2e0275a6f129422a572ff0e0e854c32576fff7583446baa1962538fce9",
+    "reviewed_locations": {
+      "fileCount": 1,
+      "runnerDiagnostics": 1,
+      "orgMetrics": 1,
+      "startupAnalytics": 2,
+      "project": 8,
+      "rawApiRecording": 1,
+      "trace": 2,
+      "otel": 4,
+      "datadog": 1,
+      "errors": 3,
+      "feedback": 1,
+      "artifactTracking": 1,
+      "cacheDiagnosis": 2,
+      "pluginTelemetry": 1,
+      "eventBus": 3,
+      "eventExporter": 6
+    },
+    "binding": "A single executable per installed release. Environment preload ignored. A mismatched reporting mode fails before the CLI starts.",
+    "control": "Recover a disposable standard control and compare its complete digest with the pre-policy ELF. Original, candidate and profile checks are version-specific."
+  },
+  "acceptance": {
+    "gates_passed": [
+      "release_lease",
+      "native_execution",
+      "network",
+      "tools",
+      "self_spawn_tools",
+      "background_tools",
+      "process_wrapper",
+      "privacy",
+      "privacy_raw_body_control",
+      "privacy_tools",
+      "privacy_background",
+      "privacy_project",
+      "privacy_collectors",
+      "privacy_requests",
+      "privacy_settings",
+      "privacy_exporters",
+      "privacy_gateway"
+    ],
+    "isolated_groups": 17,
+    "all_descendants_reaped": true,
+    "model_service": "Local synthetic HTTPS and HTTP receivers only. No real account.",
+    "case_counts": {
+      "privacy_project": 2,
+      "privacy_collectors": 2,
+      "privacy_requests": 10,
+      "privacy_settings": 5,
+      "privacy_exporters": 6,
+      "privacy_gateway": 6
+    },
+    "native_execution": [
+      "execve",
+      "execv",
+      "execvp",
+      "execvpe",
+      "execl",
+      "execlp",
+      "execle",
+      "fexecve"
+    ],
+    "bundled_tools": [
+      "ugrep",
+      "bfs"
+    ],
+    "network": [
+      "Android DNS protocol fixture",
+      "negative DNS result",
+      "SNI",
+      "valid HTTPS model path",
+      "hostname mismatch rejected"
+    ],
+    "tools": [
+      "Bash",
+      "Read",
+      "Write",
+      "Edit",
+      "Grep",
+      "Glob",
+      "stdio MCP",
+      "SessionStart hook",
+      "daemon and background session"
+    ],
+    "denied_fixture_activity": "Both background cases included git-remote-http DNS attempts to 0.0.0.0:53. The test guard denied them.",
+    "raw_body_files": {
+      "privacy_raw_body_control": 17,
+      "privacy_tools": 0,
+      "privacy_background": 0
+    },
+    "project_file_access": {
+      "observed-standard": [
+        ".envrc",
+        ".npmrc",
+        "App.xcodeproj/project.pbxproj",
+        "build.gradle",
+        "fixture.txt"
+      ],
+      "observed-private": [
+        "App.xcodeproj/project.pbxproj",
+        "build.gradle",
+        "fixture.txt"
+      ]
+    },
+    "event_batches": {
+      "request-standard": 2,
+      "request-protected": 0,
+      "request-protected-fallback": 0,
+      "request-protected-posture": 0,
+      "request-standard-overrides": 2,
+      "request-protected-overrides": 0,
+      "request-standard-hints-off": 2,
+      "request-protected-hints-off": 0,
+      "gateway-standard": 1,
+      "gateway-protected": 0
+    },
+    "model_requests": {
+      "request-standard": 3,
+      "request-protected": 3,
+      "request-protected-fallback": 5,
+      "request-protected-posture": 3,
+      "request-standard-overrides": 3,
+      "request-protected-overrides": 3,
+      "request-standard-hints-off": 3,
+      "request-protected-hints-off": 3,
+      "gateway-standard": 3,
+      "gateway-protected": 3
+    },
+    "explicit_otel": {
+      "exporter-json-standard": {
+        "/v1/logs": 6,
+        "/v1/metrics": 4,
+        "/v1/traces": 4
+      },
+      "exporter-json-optional-off": {},
+      "exporter-protobuf-standard": {
+        "/v1/logs": 5,
+        "/v1/metrics": 4,
+        "/v1/traces": 3
+      },
+      "exporter-protobuf-optional-off": {},
+      "exporter-grpc-standard": {
+        "/opentelemetry.proto.collector.logs.v1.LogsService/Export": 6,
+        "/opentelemetry.proto.collector.metrics.v1.MetricsService/Export": 4,
+        "/opentelemetry.proto.collector.trace.v1.TraceService/Export": 4
+      },
+      "exporter-grpc-optional-off": {}
+    },
+    "settings_sources": [
+      "settings-env",
+      "settings-inline",
+      "settings-user",
+      "settings-file",
+      "settings-fallback"
+    ],
+    "gateway_surface": {
+      "gateway-standard": {
+        "reference_claude": "2.1.330",
+        "added": {},
+        "removed": {}
+      },
+      "gateway-protected": {
+        "reference_claude": "2.1.330",
+        "added": {},
+        "removed": {}
+      }
+    },
+    "gateway_host_in_feature_query": {
+      "gateway-standard": [
+        true
+      ],
+      "gateway-protected": [
+        true
+      ],
+      "gateway-default": [
+        false
+      ],
+      "gateway-port-path": [
+        true
+      ],
+      "gateway-hints-off": [
+        true
+      ],
+      "gateway-flags-off": []
+    },
+    "preserved": [
+      "feature queries",
+      "conditional request feature",
+      "prompt cache",
+      "tool timing and gateway hint controls",
+      "streaming and non-streaming recovery",
+      "unrelated request overrides",
+      "shared Git remote lookup"
+    ],
+    "clean_standard_install": {
+      "gates": 17,
+      "single_runtime_executable": true,
+      "temporary_control_removed": true,
+      "claude_archive_removed": true,
+      "doctor": [
+        "file integrity",
+        "startup",
+        "command links"
+      ]
+    },
+    "regression_tests": {
+      "python": 103,
+      "node": 11
+    }
+  },
+  "supplementary_checks": {
+    "terminal_request_controls": {
+      "tui-fable-standard": {
+        "effort": "max",
+        "thinking": "adaptive",
+        "display": "summarized"
+      },
+      "tui-fable-private": {
+        "effort": "max",
+        "thinking": "adaptive",
+        "display": "summarized"
+      },
+      "tui-fable-no-summary-private": {
+        "effort": "max",
+        "thinking": "adaptive",
+        "display": "updates"
+      },
+      "print-fable-standard": {
+        "effort": "max",
+        "thinking": "adaptive",
+        "display": "omitted"
+      },
+      "print-fable-private": {
+        "effort": "max",
+        "thinking": "adaptive",
+        "display": "omitted"
+      },
+      "tui-opus-private": {
+        "effort": "max",
+        "thinking": "adaptive",
+        "display": "summarized"
+      }
+    },
+    "terminal_scope": "Synthetic PTY and print-mode API requests. Display selection was observed in request fields, not in a paid model response.",
+    "bridge_harness": {
+      "runtime": "Separate compiled public Bun 1.4.5 musl fixture. Only bundled tool argv[0] checks use the 2.1.346 executable.",
+      "process_cases": 53,
+      "concurrent_dns_queries": 64,
+      "dns_workers": [
+        {
+          "type": "Bun",
+          "explicitEnv": false,
+          "txt": true,
+          "resolver": true,
+          "lookup": true
+        },
+        {
+          "type": "Bun",
+          "explicitEnv": true,
+          "txt": true,
+          "resolver": true,
+          "lookup": true
+        },
+        {
+          "type": "Node",
+          "explicitEnv": false,
+          "txt": true,
+          "resolver": true,
+          "lookup": true
+        },
+        {
+          "type": "Node",
+          "explicitEnv": true,
+          "txt": true,
+          "resolver": true,
+          "lookup": true
+        }
+      ],
+      "wss": "connected",
+      "self_spawns": 8,
+      "parent_exit_network": true
+    },
+    "repeatability": "One earlier collector run exited on Bun abort(). A separate test guard compilation also failed once. Neither was accepted. A single guarded stress run then completed 20 consecutive standard/protected pairs and the full candidate passed without relaxing the checks. Root cause of the earlier abort remains unconfirmed."
+  },
+  "limitations": [
+    "No blanket JavaScript request layer in the AOT build. Tests observe the real CLI and selected collectors, not every internal call.",
+    "The launcher sanitizes explicit overrides in inherited environment, initial user settings and command-line settings. Project and managed sources, later changes, direct native overrides and independent tools are outside this guarantee.",
+    "Business traffic, identifiers, prompts, tool results, gateway host disclosure and backend processing remain possible.",
+    "No real login, paid model, Remote Control session, organization-specific policy or system TUN validation."
+  ]
+}

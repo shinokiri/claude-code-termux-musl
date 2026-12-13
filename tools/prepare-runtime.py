@@ -80,19 +80,20 @@ def prepare_patchelf(root):
     return patcher
 
 
-def check_runtime(binary, root, version):
+def check_runtime(binary, root, version, mode=None):
     spec = importlib.util.spec_from_file_location("fixture_runtime", REPO / "tests/fixture_runtime.py")
     fixture = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(fixture)
-    # General startup checks run independently of the selected privacy policy.
-    # The manager has a separate mandatory gate when optional-off is selected.
+    # Use the selected image for AOT. Behavior is checked separately by the manager.
     with tempfile.TemporaryDirectory(prefix="verify-", dir=root / "tmp") as directory:
         env = fixture.environment(directory)
         env.pop("LD_PRELOAD", None)
         env.pop("LD_LIBRARY_PATH", None)
+        if mode is None and (root / "runtime.json").is_file():
+            mode = json.loads((root / "runtime.json").read_text()).get("privacy_mode")
         env.update(CLAUDE_CONFIG_DIR=directory + "/config", TMPDIR=directory,
                    CLAUDE_CODE_TMPDIR=directory, CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC="1",
-                   CLAUDE_TERMUX_PRIVACY="standard", DISABLE_AUTOUPDATER="1", DISABLE_UPDATES="1")
+                   CLAUDE_TERMUX_PRIVACY=mode or "standard", DISABLE_AUTOUPDATER="1", DISABLE_UPDATES="1")
         for option in ("--version", "--help", "--init-only"):
             result = fixture.run([str(binary), option], env=env, cwd=directory,
                                  capture_output=True, text=True, timeout=30)
@@ -114,7 +115,7 @@ def copy_backup(source, destination):
 def activate(root, candidate, record):
     # Check before touching the working installation. Keep one previous binary
     # without hard links; rename does not interrupt already-running sessions.
-    check_runtime(candidate, root, record["version"])
+    check_runtime(candidate, root, record["version"], record.get("privacy_mode", "standard"))
     binary, record_path = root / "claude", root / "runtime.json"
     if binary.exists() and record_path.exists():
         previous = root / "claude.prev"
@@ -144,9 +145,13 @@ def prepare(root, version, shared=None):
             raise RuntimeError("musl loader checksum mismatch")
         if shared is None:
             apk.unlink()
+    sys.path.insert(0, str(REPO / "libexec"))
+    import termux_aot
+    aot_profile = termux_aot.profile_for(version)
+    privacy = termux_aot.RUNTIME if aot_profile else "optional-v1"
     patcher = prepare_patchelf(build_root)
     subprocess.run([sys.executable, str(REPO / "tools/build-bridges.py"), "--root", str(root),
-                    "--cache", str(cache)], check=True)
+                    "--cache", str(cache), "--version", version], check=True)
     package = "@anthropic-ai/claude-code-linux-arm64-musl"
     with urllib.request.urlopen("https://registry.npmjs.org/" + package + "/" + version, timeout=30) as response:
         metadata = json.load(response)
@@ -159,7 +164,7 @@ def prepare(root, version, shared=None):
     binary = root / "claude"
     record_path = root / "runtime.json"
     record = json.loads(record_path.read_text()) if record_path.exists() else {}
-    if not binary.exists() or record.get("privacy") != "optional-v1" or record.get("execution") != "native-v1" or record.get("version") != version or record.get("root") != str(root) or record.get("patched_sha256") != digest(binary).hex():
+    if not binary.exists() or record.get("privacy") != privacy or record.get("execution") != "native-v1" or record.get("version") != version or record.get("root") != str(root) or record.get("patched_sha256") != digest(binary).hex():
         archive = cache / "claude.tgz"
         download(metadata["dist"]["tarball"], archive, base64.b64decode(value, validate=True), "sha512")
         candidate = root / "claude.candidate"
@@ -175,13 +180,18 @@ def prepare(root, version, shared=None):
                       "original_sha256": original_hash, "patched_sha256": digest(candidate).hex(), "musl": MUSL,
                       "interpreter": str(loader), "patch": "ELF interpreter and layout-preserving DT_NEEDED",
                       "execution": "native-v1", "privacy": "optional-v1", "release_lease": 1, "root": str(root)}
+            if aot_profile:
+                termux_aot.prepare(root, candidate, record)
             activate(root, candidate, record)
         finally:
             candidate.unlink(missing_ok=True)
-        if shared is None:
+        if shared is None or aot_profile:
+            # The accepted AOT install never needs a second, compressed image.
             archive.unlink()
     else:
         check_runtime(binary, root, version)
+    if aot_profile:
+        termux_aot.verify(root, record)
     print(json.dumps(record, indent=2), flush=True)
     print("Verified --version, --help and --init-only", flush=True)
 
@@ -194,7 +204,7 @@ def rollback(root):
     record = json.loads(record_path.read_text())
     if record.get("patched_sha256") != digest(previous).hex():
         raise RuntimeError("Previous runtime checksum mismatch")
-    check_runtime(previous, root, record["version"])
+    check_runtime(previous, root, record["version"], record.get("privacy_mode", "standard"))
     # Stage the previous version before activate() rotates the backup.
     candidate = root / "claude.candidate"
     candidate.unlink(missing_ok=True)

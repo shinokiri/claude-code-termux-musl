@@ -4,41 +4,35 @@
 的设备适配分支，基线为 `efd767cacdfdfccbfc94bc5b5628149f0d44a4d3`。
 使用 Anthropic 官方 `linux-arm64-musl` 二进制，在 Termux 中直接执行，无需 PRoot 或 glibc。
 
-**适配器 1.7.14 默认使用进程内执行与 Android DNS 兼容层。** ELF 自动加载兼容库，
+**适配器 1.8.0 默认使用进程内执行与 Android DNS 兼容层。** ELF 自动加载兼容库，
 Claude 自启动和 Termux 工具之间的运行库切换由原生层完成。日常运行无需 Shell/进程包装器、
 本地 HTTP 代理或 JavaScript API 补丁。详见[执行架构与边界](docs/native-execution.md)。
 
-可选的 `optional-off` 隐私模式在程序启动前停用已确认的可选上报组件，覆盖事件队列、
-OTLP 导出器、内置插件遥测的收集与排队及已知请求出口。1.5 还将共享项目采集器缩减为
-Android／iOS 项目识别，停止为遥测额外读取软件源、密钥管理器和 CI 配置。
-1.6 继续停用 Git 仓库分类、项目文件数量、权限和辅助功能的专用分析采集入口；
-共享的 Git、文件搜索、权限判断和屏幕阅读器功能保留。见[专用采集入口控制](docs/collector-privacy.md)。
-1.7 关闭模型请求的缓存诊断选项，保留提示缓存与工具执行；同时处理自定义配置重新加入
-缓存诊断的路径。1.7.1 恢复工具耗时的官方行为，由原程序及其官方开关决定是否附加。
-1.7.2 另行停用 artifact 预览的专用事件发送入口，覆盖其公开转导出，并保留共用 artifact
-客户端及预览界面选择；已知直连与 relay 上报路径还有请求层兜底。
-见[工具耗时的取舍与对照](docs/tool-timing.md)及 [1.7.0 请求诊断记录](docs/request-privacy.md)。
-此模式会加载 JavaScript 控制层，
-默认不启用，不能保证所有信息零外发。
-它单独处理具体上报路径，不设置会连带影响其他功能的遥测总开关；保留这些共享开关的原有行为，
-不等于保留可选上报。
-详见[隐私控制、验证范围与更新约束](docs/privacy.md)。
-当前实现各自处理到哪一层、业务请求附加信息与共享采集器的对照证据，见
-[架构与数据流审计](docs/architecture-review.md)。
+**1.8.0 支持 Claude Code 2.1.346 / Bun 1.4.6。** 这个版本使用预编译的应用代码（AOT），
+不加载旧版 JavaScript 预加载脚本。安装器校验 Anthropic 官方 ARM64 musl 包和版本档案，
+按选定模式在本机准备一份程序。验收期间从候选程序生成临时对照，退出验收时随即清理。
+[2.1.346 验证记录](docs/audits/2.1.346-privacy-update.json)说明了本次改动、实测范围和限制。
 
-1.7.14 支持官方 Claude **2.1.335 / Bun 1.4.6**。上游将日志、指标和追踪导出合并为 HTTP 与 gRPC 两个工厂。
-`optional-off` 在两个工厂构造传输对象前生效，并覆盖共用导出器。上游新增的 Bazel iOS 项目识别也在保护模式下可用。
-本版的更新验收用本地模拟网关核对请求目的地和字段。见[2.1.335 复核记录](docs/audits/2.1.335-privacy-update.json)和[2.1.330 复核记录](docs/audits/2.1.330-privacy-update.json)。
+已有安装沿用原来的偏好。新安装默认使用 `standard`，如需关闭已确认的可选上报，
+请在安装时使用 `./install.sh --privacy optional-off`。**2.1.346 的模式随安装确定**。
+`claude-termux-manage privacy` 可以查看状态。若确实需要改变模式，需重装所选版本并重新验收。
+环境变量和管理命令无法让同一份程序临时采用相反模式。
+
+`optional-off` 处理已核对的事件、错误、OpenTelemetry、项目分析、缓存诊断和原始 API 内容记录等入口。
+适配器保留远程功能开关查询、常规提示缓存、工具耗时和业务通信。安装器不替用户设置遥测总开关。
+请求中仍可能携带提示词、工具结果、账户及会话标识。详见[隐私控制与边界](docs/privacy.md)
+及[工具耗时的取舍](docs/tool-timing.md)。旧版实现见[2.1.335 复核记录](docs/audits/2.1.335-privacy-update.json)
+和[2.1.330 复核记录](docs/audits/2.1.330-privacy-update.json)。
+
 此前 OTel 双路径与独立功能开关对照见[2.1.321 记录](docs/audits/2.1.321-privacy-update.json)；
 此前 OTel 属性复核见[2.1.317 记录](docs/audits/2.1.317-privacy-update.json)；第一方 `Bun.FetchSession`
 发送路径与明确事件对照见[2.1.316 复核](docs/audits/2.1.316-privacy-update.json)；OTel 事件控制
 见[2.1.310 复核记录](docs/audits/2.1.310-privacy-update.json)。此前 1.7.7 的配置重载修复
 及被拒绝的 1.7.6 候选经过，见[配置重载复核](docs/audits/2.1.303-settings-reload.json)。
 
-**Claude Code 2.1.335 的设备验收范围见[设备验证](docs/device-validation.md)。**
+**Claude Code 2.1.346 的设备验收范围见[设备验证](docs/device-validation.md)。**
 测试使用本地模拟 API 驱动真实 CLI，覆盖 Bash、Read、Write、Edit、Grep、Glob、脚本 Hook
-和 stdio MCP。真实账号登录、付费模型服务和长时间任务仍待验证；首次设置界面需要第三次
-Ctrl-C 才退出。范围及原始记录见[设备验证](docs/device-validation.md)。
+和 stdio MCP。真实账号登录、付费模型服务和长时间任务仍待验证。
 
 ## 安装与启动
 
@@ -71,7 +65,7 @@ claude
 可以直接使用以上命令，无须再修改 PATH。否则用绝对路径 `~/.local/bin/claude`，或将该目录
 加入 PATH；也可以安装时通过 `--bin-dir` 选择已有 PATH 目录。
 
-默认安装官方 `latest`；也可用 `--channel stable` 或 `--version 2.1.335` 指定首次安装版本。
+默认安装官方 `latest`；也可用 `--channel stable` 或 `--version 2.1.346` 指定首次安装版本。
 
 **安装完成后可以删除本地源码检出目录。** 日常启动、检查、更新 Claude 及适配代码和回退均使用
 独立安装中的文件。运行文件包含安装位置的绝对路径，不能直接移动；更换位置时应重新安装。
@@ -93,8 +87,8 @@ claude
 启动时显式设置的 `CLAUDE_CONFIG_DIR` 优先。切换版本不会回退或删除配置和凭据。普通运行保留
 用户的 HOME，因此可以使用已有的 Termux 项目和工具链。不要公开配置目录。
 
-2.1.335 的官方包下载约 174 MiB，单个 Claude 可执行文件约 373 MiB，另有下载和构建缓存。更新前建议保留约 1 GiB
-可用空间。**1.7.5 起只保留当前版和正在使用的旧版，不专门保留回退副本。**
+2.1.346 的单个可执行文件约 308 MiB。更新时还要存放下载包、临时对照和测试文件。
+本版要求至少 800 MiB 可用空间，建议预留 1 GiB。候选程序准备完成后清理已解包的 Claude 下载包。**1.7.5 起只保留当前版和正在使用的旧版，不专门保留回退副本。**
 `previous` 指针不再阻止清理；对应的旧版被删除时同时移除指针。Claude、后台任务、工具和
 管理命令通过进程租约保护使用中的文件。安装事务结束并释放管理器租约后，由当前管理器
 执行清理；旧版管理器迁移期间也会保留其收尾所需文件。
@@ -126,7 +120,7 @@ claude update
 claude update --check                          # 只查询，不安装
 claude update --channel stable                 # 改为跟随官方 stable
 claude update --channel latest                 # 改回 latest
-claude update --version 2.1.335                 # 明确指定并固定 Claude 版本
+claude update --version 2.1.346                 # 明确指定并固定 Claude 版本
 claude-termux-manage updates                   # 查看设置和最近更新结果
 claude-termux-manage auto-update off            # 关闭后台更新
 claude-termux-manage auto-update on             # 开启；下次交互启动生效
@@ -142,17 +136,18 @@ claude-termux-manage rollback
 可解除暂停。手动关闭的自动更新不会因执行 `claude update` 而被重新开启。
 
 更新把二进制、musl 加载器、musl/Bionic 原生兼容库和适配脚本一起放入新的版本目录，
-先完成启动、原生执行、DNS、HTTPS/WSS 和工具验收，再原子切换 `current`。即使新程序能打印版本号，只要实际测试失败，也不会
+先完成启动、原生执行、DNS、HTTPS 和工具验收，再原子切换 `current`。即使新程序能打印版本号，只要实际测试失败，也不会
 替换工作版本。`rollback` 只在 `previous` 仍存在时可用，执行前同样检查文件摘要并重新测试工具。
 默认清理会移除闲置的上一版，因此不保证保留本地回退目标。需要旧版时，可用
 `claude update --version <版本号>` 重新下载安装；`optional-off` 仍要求该版本有已验证档案。
 
 `doctor` 检查已安装文件的摘要、启动、命令链接和执行模式，不读取或输出密钥。
-`test` 重新测试原生执行、DNS、HTTPS/WSS、证书校验、工具、后台启动和进程租约。
+`test` 重新测试原生执行、DNS、HTTPS、证书校验、工具、后台启动和进程租约。
+2.1.346 重测时需要为临时对照预留一份可执行文件的空间。
 显式执行 `claude-termux-manage test --with-proxy` 才构建并检查备用代理。
 
-Claude 直接来自 Anthropic 官方 npm musl 包，校验 SHA-512。默认 `standard` 模式无需等本仓库
-针对每个 Claude 版本重新发布。**启用 `optional-off` 后，新版必须有匹配的隐私配置档案并通过
+Claude 直接来自 Anthropic 官方 npm musl 包，校验 SHA-512。默认 `standard` 模式可直接尝试新版本，
+上游打包方式变更时仍须通过兼容性验收。**启用 `optional-off` 后，新版必须有匹配的隐私配置档案并通过
 隐私验收，否则保留当前版。** 更新器先比较已验证档案；未知新版在下载和构建前标记为
 `deferred`。跟随渠道时可以选取不超过渠道目标的最新已验证版本，明确固定版本时不擅自替换。
 适配代码来自本仓库 GitHub 正式 Release，校验发布清单中的 SHA-256，
@@ -274,7 +269,8 @@ CLAUDE_TERMUX_DNS_MODE=http-proxy claude
 
 - [Anthropic 官方 npm 包](https://www.npmjs.com/package/@anthropic-ai/claude-code-linux-arm64-musl)
   由安装器下载，验证 registry 提供的 SHA-512 integrity；仓库不分发 Claude Code 程序。
-  修改 ELF 解释器和动态依赖元数据，保留原有程序段内容；不修改 Claude Code 的内部 JavaScript。
+  适配器修改 ELF 解释器和动态依赖元数据。2.1.346 的 `optional-off` 还在本机修改应用代码中
+  38 处与可选采集和上报有关的位置。标准模式保留原始应用代码，两个模式均校验应用代码摘要。
 - [Termux exec](https://github.com/termux/termux-exec-package) 继续用于 Bionic 工具的平台执行支持。
   [官方进程包装文档](https://code.claude.com/docs/en/corporate-launcher)描述保留的旧版兼容接口。
 - musl 来自 Alpine `v3.24/main/aarch64/musl-1.2.6-r2.apk`，校验固定 SHA-256；固定摘要最初

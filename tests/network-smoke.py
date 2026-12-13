@@ -15,6 +15,7 @@ import tempfile
 import threading
 
 from fixture_runtime import enter
+from aot_observe import is_aot
 enter()
 
 APP = Path(__file__).resolve().parents[1]
@@ -35,6 +36,9 @@ class DNS(socketserver.BaseRequestHandler):
             command += data
         _, host, service, flags, family, kind, protocol, network = command[:-1].decode().split()
         seen['dns'].append(host)
+        if host == 'absent.dns-audit.invalid':
+            self.request.sendall(b'401\0' + struct.pack('=i', 8))
+            return
         address = struct.pack('=H', socket.AF_INET) + struct.pack('!H', 0 if service == '^' else int(service)) + socket.inet_aton('127.0.0.1') + b'\0' * 8
         self.request.sendall(b'222\0' + struct.pack('!IIIIII', 1, int(flags), socket.AF_INET, socket.SOCK_STREAM, socket.IPPROTO_TCP, len(address)) + address + struct.pack('!II', 0, 0))
 
@@ -44,6 +48,16 @@ class HTTP(http.server.BaseHTTPRequestHandler):
 
     def log_message(self, *args):
         pass
+
+    def do_POST(self):
+        self.rfile.read(int(self.headers.get("Content-Length", "0")))
+        seen["http"].append({"host": self.headers.get("Host"), "path": self.path.partition("?")[0]})
+        body = b'{"type":"error","error":{"type":"invalid_request_error","message":"fixture rejection"}}'
+        self.send_response(400)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
 
     def do_GET(self):
         seen['http'].append({'host': self.headers.get('Host'), 'upgrade': self.headers.get('Upgrade')})
@@ -90,14 +104,34 @@ with tempfile.TemporaryDirectory(prefix='claude-dns-tls-') as directory:
                NODE_EXTRA_CA_CERTS=str(root / 'test-cert.pem'),
                DNS_TEST_REPORT=str(root / 'report.json'), DNS_TLS_PORT=str(server.server_port))
     try:
-        process = subprocess.run([str(APP / 'bin/claude-termux'), '--version'],
-                                 env=env, cwd=root, capture_output=True, text=True, timeout=25)
-        if process.returncode:
-            raise RuntimeError(process.stderr[-2000:])
-        report = json.loads((root / 'report.json').read_text())
-        assert report['fetchStatus'] == report['nodeHttpsStatus'] == 200
-        assert report['wrongCertificateRejected'] and report['wss'] == 'connected'
-        assert report['proxyEnvironment'] == []
+        if is_aot(args.root):
+            env.pop("BUN_OPTIONS")
+            mode = json.loads((args.root / "runtime.json").read_text())["privacy_mode"]
+            env.update(CLAUDE_TERMUX_PRIVACY=mode, ANTHROPIC_API_KEY="synthetic-tls-fixture",
+                       CLAUDE_CODE_MAX_RETRIES="0", API_TIMEOUT_MS="6000")
+            for host in ("claude-network.invalid", "wrong-certificate.dns-audit.invalid", "absent.dns-audit.invalid"):
+                env["ANTHROPIC_BASE_URL"] = f"https://{host}:{server.server_port}"
+                result = subprocess.run([str(APP / "bin/claude-termux"), "-p", "TLS fixture",
+                    "--model", "claude-sonnet-4-6", "--setting-sources", "", "--strict-mcp-config",
+                    "--mcp-config", '{"mcpServers":{}}', "--tools", "", "--no-session-persistence"],
+                    env=env, cwd=root, capture_output=True, text=True, timeout=30)
+                expected_tls = host != "absent.dns-audit.invalid"
+                if not result.returncode or host not in seen["dns"] or (host in seen["sni"]) != expected_tls:
+                    raise RuntimeError(f"Missing negative model result, DNS or SNI for {host}: {seen!r}")
+            if not any(row.get("path") == "/v1/messages" for row in seen["http"]):
+                raise RuntimeError("The real Claude client did not reach the local HTTPS endpoint")
+            if any(row["host"].startswith("wrong-certificate.") for row in seen["http"]):
+                raise RuntimeError("Claude accepted the wrong certificate")
+            report = {"httpsMessages": True, "wrongCertificateRejected": True, "dnsFailure": True, "client": "Claude AOT"}
+        else:
+            process = subprocess.run([str(APP / 'bin/claude-termux'), '--version'],
+                                     env=env, cwd=root, capture_output=True, text=True, timeout=25)
+            if process.returncode:
+                raise RuntimeError(process.stderr[-2000:])
+            report = json.loads((root / 'report.json').read_text())
+            assert report['fetchStatus'] == report['nodeHttpsStatus'] == 200
+            assert report['wrongCertificateRejected'] and report['wss'] == 'connected'
+            assert report['proxyEnvironment'] == []
         assert all(item['host'] == 'claude-network.invalid:' + str(server.server_port) for item in seen['http'])
         assert 'claude-network.invalid' in seen['sni']
         assert 'wrong-certificate.dns-audit.invalid' in seen['dns']

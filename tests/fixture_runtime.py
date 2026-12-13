@@ -67,8 +67,10 @@ def inside_guard():
 
 def build_guard(directory):
     binary = Path(directory) / "fixture-guard"
-    subprocess.run(["clang", "-O2", "-Wall", "-Wextra", "-Werror", str(SOURCE), "-o", str(binary)],
-                   env=environment(Path(directory) / "compiler"), check=True, capture_output=True, text=True)
+    result = subprocess.run(["clang", "-O2", "-Wall", "-Wextra", "-Werror", str(SOURCE), "-o", str(binary)],
+                            env=environment(Path(directory) / "compiler"), capture_output=True, text=True)
+    if result.returncode:
+        raise RuntimeError("Failed to build the local test guard: " + result.stderr[-1500:])
     return binary
 
 

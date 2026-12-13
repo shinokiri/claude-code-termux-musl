@@ -28,6 +28,7 @@ from urllib.parse import parse_qs, urlsplit
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / "tests"))
 import fixture_runtime
+from aot_observe import FileReads, Processes, is_aot
 sys.path.insert(0, str(REPO / "libexec"))
 from termux_update import version as version_tuple
 PROMPT = "Run the synthetic data-flow fixture."
@@ -111,7 +112,14 @@ def unexpected_auxiliary_content(row):
 def run_case(root, directory, cert, key, mode, posture, observe_callers=False, stop_project=False, both_platforms=False,
              collector_check=False, collector_profile=None, request_check=False, query_once=False, stream_failure=False,
              request_overrides=False, gateway_hints_off=False, *, settings_reload=None, process_runner=None, observe_transport=False,
-             background=False, custom_gateway=False, gateway_url=GATEWAY_URL, feature_flags_off=False, gateway_reference=None):
+             background=False, custom_gateway=False, gateway_url=GATEWAY_URL, feature_flags_off=False, gateway_reference=None,
+             control_root=None, local_settings=None, exporter_check=None):
+    aot = is_aot(root)
+    execution = root
+    if aot and json.loads((root / "runtime.json").read_text())["privacy_mode"] != mode:
+        if not control_root or json.loads((control_root / "runtime.json").read_text())["privacy_mode"] != mode:
+            raise RuntimeError("Missing AOT acceptance control for " + mode)
+        execution = control_root
     observe_transport = observe_transport or custom_gateway
     model_url = gateway_url if custom_gateway else DEFAULT_MODEL_URL
     model_target = urlsplit(model_url or DEFAULT_MODEL_URL)
@@ -137,6 +145,9 @@ def run_case(root, directory, cert, key, mode, posture, observe_callers=False, s
     if both_platforms:
         (workspace / "App.xcodeproj").mkdir()
         (workspace / "App.xcodeproj/project.pbxproj").write_text('SDKROOT = iphoneos;\n')
+    if both_platforms and aot:
+        (workspace / "AndroidManifest.xml").unlink()
+        (workspace / "build.gradle").write_text("plugins { id 'com.android.application' }\n")
     if not background:
         subprocess.run(["git", "init", "-q", str(workspace)], env=git_env, check=True)
     if collector_check:
@@ -419,10 +430,32 @@ def run_case(root, directory, cert, key, mode, posture, observe_callers=False, s
     dns_path = str(Path(dns_temp.name) / "dns")
     dns = socketserver.ThreadingUnixStreamServer(dns_path, NoExternalDNS)
     proxy = http.server.ThreadingHTTPServer(("127.0.0.1", 0), FixtureProxy)
+    services = [server, proxy, dns]
+    if exporter_check:
+        state.update(otlp=[], otlp_protocol=exporter_check, otlp_types=[])
+    if exporter_check and exporter_check != "grpc":
+        class Receiver(http.server.BaseHTTPRequestHandler):
+            def log_message(self, *args):
+                pass
+
+            def do_POST(self):
+                size = int(self.headers.get("Content-Length", 0))
+                state["otlp"].append(urlsplit(self.path).path)
+                if size > 0 and len(self.rfile.read(size)) == size:
+                    state["otlp_types"].append(self.headers.get_content_type())
+                payload = b"{}" if exporter_check == "http/json" else b""
+                self.send_response(200)
+                self.send_header("Content-Type", self.headers.get_content_type())
+                self.send_header("Content-Length", str(len(payload)))
+                self.end_headers()
+                self.wfile.write(payload)
+
+        receiver = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Receiver)
+        services.append(receiver)
     if observe_transport:
         transport.update(proxy_address=list(proxy.server_address), tls_address=list(server.server_address), dns_path=dns_path)
         state["transport"] = transport
-    for service in (server, proxy, dns):
+    for service in services:
         threading.Thread(target=service.serve_forever, daemon=True).start()
     observer = directory / "observer.mjs"
     observer.write_text("import fs from 'node:fs'; process.on('exit',()=>{const s=globalThis[Symbol.for('claude-termux.privacy.v1')];"
@@ -445,6 +478,14 @@ def run_case(root, directory, cert, key, mode, posture, observe_callers=False, s
     for name in ("HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy"):
         env[name] = "http://127.0.0.1:" + str(proxy.server_port)
     env["NO_PROXY"] = env["no_proxy"] = "127.0.0.1,localhost"
+    if exporter_check:
+        env.update(CLAUDE_CODE_ENABLE_TELEMETRY="1", OTEL_LOG_USER_PROMPTS="true",
+                   OTEL_METRICS_EXPORTER="otlp", OTEL_LOGS_EXPORTER="otlp", OTEL_TRACES_EXPORTER="otlp",
+                   CLAUDE_CODE_ENHANCED_TELEMETRY_BETA="1", OTEL_TRACES_EXPORT_INTERVAL="100",
+                   OTEL_EXPORTER_OTLP_PROTOCOL=exporter_check, OTEL_LOGS_EXPORT_INTERVAL="100",
+                   OTEL_METRIC_EXPORT_INTERVAL="200", no_grpc_proxy="127.0.0.1,localhost")
+        if exporter_check != "grpc":
+            env["OTEL_EXPORTER_OTLP_ENDPOINT"] = "http://127.0.0.1:" + str(receiver.server_port)
     if gateway_hints_off:
         env["CLAUDE_CODE_GATEWAY_HINT_HEADERS"] = "0"
     if observe_callers:
@@ -462,7 +503,9 @@ def run_case(root, directory, cert, key, mode, posture, observe_callers=False, s
     if settings_reload:
         env.update(DATAFLOW_SETTINGS_RELOAD=settings_reload, DATAFLOW_SETTINGS_REPORT=str(directory / "settings-reload.json"))
         env["BUN_OPTIONS"] += " --preload " + str(REPO / "tests/privacy-settings-probe.mjs")
-    env["CLAUDE_TERMUX_ROOT"] = str(root)
+    env["CLAUDE_TERMUX_ROOT"] = str(execution)
+    if aot:
+        env.pop("BUN_OPTIONS", None)
     command = [str(root.parent / "bin/claude-termux"), "-p", PROMPT, "--model", "claude-sonnet-4-6",
         "--setting-sources", "", "--strict-mcp-config", "--mcp-config", '{"mcpServers":{}}',
         "--tools", "Bash,Read", "--allowedTools", "Bash,Read", "--permission-mode", "acceptEdits",
@@ -474,7 +517,18 @@ def run_case(root, directory, cert, key, mode, posture, observe_callers=False, s
             "CLAUDE_CODE_EXTRA_BODY": json.dumps({"diagnostics": {"previous_message_id": "msg_custom_fixture"},
                 "temperature": 0.37, "anthropic_beta": ["cache-diagnosis-2026-04-07", "fixture-request-beta"]}),
             "ANTHROPIC_CUSTOM_HEADERS": "X-Claude-Code-Prev-Tool-Durations: Fixture=17\nAnthropic-Beta: cache-diagnosis-2026-04-07,fixture-request-beta\nX-Fixture-Control: preserve-this-header"}}))
-        command.extend(["--settings", str(settings)])
+        if local_settings == "user":
+            settings = directory / "config/settings.json"
+            settings.write_bytes((directory / "request-settings.json").read_bytes())
+            command[command.index("--setting-sources") + 1] = "user"
+        elif local_settings == "env":
+            env.update(json.loads(settings.read_text())["env"])
+        elif local_settings == "inline":
+            command.extend(["--settings", settings.read_text()])
+        else:
+            command.extend(["--settings", str(settings)])
+        if aot:
+            original_settings = settings.read_bytes()
     if background:
         config = directory / "config"
         (config / ".claude.json").write_text(json.dumps({"hasCompletedOnboarding": True, "theme": "dark",
@@ -487,7 +541,20 @@ def run_case(root, directory, cert, key, mode, posture, observe_callers=False, s
             index = command.index(option)
             del command[index:index + 2]
         command.remove("--no-session-persistence")
+    reads = FileReads(workspace) if aot and both_platforms else None
+    processes = Processes(execution, directory / "config").start() if aot else None
+    grpc = None
     try:
+        if exporter_check == "grpc":
+            log = directory / "http2.jsonl"
+            grpc = subprocess.Popen(["node", str(REPO / "tests/privacy-receiver.cjs"), str(log)],
+                                    env=git_env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+            if not select.select([grpc.stdout], [], [], 10)[0]:
+                raise RuntimeError("Local gRPC receiver timed out")
+            port = grpc.stdout.readline().strip()
+            if not port.isdigit():
+                raise RuntimeError("Local gRPC receiver failed")
+            env["OTEL_EXPORTER_OTLP_ENDPOINT"] = "http://127.0.0.1:" + port
         runner = process_runner or (subprocess.run if fixture_runtime.inside_guard() else fixture_runtime.run)
         result = runner(command, env=env, cwd=workspace, capture_output=True, text=True, timeout=90)
         if hasattr(result, "fixture"):
@@ -501,11 +568,27 @@ def run_case(root, directory, cert, key, mode, posture, observe_callers=False, s
     except subprocess.TimeoutExpired:
         state.update(exit="timeout", completed=False)
     finally:
-        for service in (proxy, server, dns):
+        if processes:
+            state["observer"] = processes.summary(mode)
+        if reads:
+            state["opened_files"] = reads.finish()
+        for service in reversed(services):
             service.shutdown()
             service.server_close()
         dns_temp.cleanup()
-    state["observer"] = json.loads((directory / "observer.json").read_text()) if (directory / "observer.json").exists() else {}
+        if grpc:
+            grpc.stdin.close()
+            try:
+                grpc.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                grpc.kill()
+                grpc.wait()
+            if grpc.returncode:
+                raise RuntimeError("Local gRPC receiver failed to shut down cleanly")
+            if log.exists():
+                state["otlp"] = [json.loads(line)["path"] for line in log.read_text().splitlines()]
+    if not aot:
+        state["observer"] = json.loads((directory / "observer.json").read_text()) if (directory / "observer.json").exists() else {}
     if observe_callers:
         state["callers"] = json.loads((directory / "callers.json").read_text()) if (directory / "callers.json").exists() else {}
     if query_once:
@@ -522,6 +605,19 @@ def run_case(root, directory, cert, key, mode, posture, observe_callers=False, s
         state["identity_links"][kind] = {"channels": sorted(groups), "distinct_per_channel": {k: len(v) for k, v in groups.items()},
             "same": len(set().union(*groups.values())) == 1 if groups else None}
     failures = []
+    if exporter_check:
+        paths = {"/v1/logs", "/v1/metrics", "/v1/traces"}
+        if exporter_check == "grpc":
+            paths = {"/opentelemetry.proto.collector." + service + "/Export"
+                     for service in ("logs.v1.LogsService", "metrics.v1.MetricsService", "trace.v1.TraceService")}
+        elif mode == "standard":
+            expected_type = "application/json" if exporter_check == "http/json" else "application/x-protobuf"
+            if set(state["otlp_types"]) != {expected_type} or len(state["otlp_types"]) != len(state["otlp"]):
+                failures.append("Unexpected OTLP protocol")
+        if mode == "standard" and not paths.issubset(state["otlp"]):
+            failures.append("The standard build did not exercise the local OTLP receiver")
+        if mode == "optional-off" and state["otlp"]:
+            failures.append("An optional exporter reached the local OTLP receiver")
     primary_model_requests = [row for row in state["model"] if row["synthetic_conversation"]] if background else state["model"]
     if state["exit"] != 0 or not state["completed"] or len(primary_model_requests) != 3 + state["empty_streams"]:
         failures.append("CLI fixture did not complete three model requests")
@@ -545,7 +641,23 @@ def run_case(root, directory, cert, key, mode, posture, observe_callers=False, s
         tool = state["tool_results"].get("toolu_dataflow_" + str(index), {})
         if tool.get("is_error") or not tool.get(expected):
             failures.append("Synthetic tool " + str(index) + " failed")
-    if state["observer"].get("broadFlags") or (mode == "optional-off" and not state["observer"].get("ready")):
+    if aot:
+        if both_platforms:
+            expected = {"build.gradle", "App.xcodeproj/project.pbxproj", "fixture.txt"}
+            if mode == "standard":
+                expected.update({".npmrc", ".envrc"})
+            if set(state["opened_files"]) != expected:
+                failures.append("Unexpected project file accesses: " + repr(state["opened_files"]))
+        if collector_check and not state["tool_results"].get("toolu_dataflow_0", {}).get("git_remote_marker"):
+            failures.append("Business Git remote lookup was not preserved")
+        if request_overrides and settings.read_bytes() != original_settings:
+            failures.append("Request filtering changed the supplied settings")
+        if mode == "optional-off":
+            protected_paths = ("/api/claude_code/metrics", "/api/claude_code/organizations/metrics_enabled",
+                               "/api/frame/track", "/api/claude_cli_feedback")
+            if any(r["path"].startswith(protected_paths) for r in state["requests"]):
+                failures.append("An optional reporting route was still contacted")
+    if state["observer"].get("broadFlags") or ((aot or mode == "optional-off") and not state["observer"].get("ready")):
         failures.append("Expected privacy state was not observed")
     if mode == "standard" and not state["event_batches"]:
         failures.append("Positive control did not receive original event reporting")
@@ -656,6 +768,7 @@ def run_case(root, directory, cert, key, mode, posture, observe_callers=False, s
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, required=True)
+    parser.add_argument("--control-root", type=Path, help="Temporary opposite-mode AOT image")
     destination = parser.add_mutually_exclusive_group(required=True)
     destination.add_argument("--output", type=Path, help="New directory outside the installed runtime")
     destination.add_argument("--report", type=Path, help="Installation-gate report; fixtures go under runtime/tests")
@@ -665,6 +778,7 @@ def main():
     focus.add_argument("--request-check", action="store_true", help="Optional model diagnostics, streaming and recovery gate")
     focus.add_argument("--settings-check", action="store_true", help="Official settings reload during model request preparation")
     focus.add_argument("--custom-gateway", action="store_true", help="Observe feature requests with a separate local model gateway")
+    focus.add_argument("--exporter-check", action="store_true", help="Exercise explicit OpenTelemetry exporters against a local receiver")
     parser.add_argument("--collector-profile", type=Path, help="Version-verified observer bindings for a historical baseline")
     args = parser.parse_args()
     root = args.root.resolve()
@@ -685,8 +799,9 @@ def main():
             raise RuntimeError("Gateway reference does not match the official binary for this version")
         if version_tuple(runtime["version"]) >= version_tuple(reviewed["claude"]):
             reference = reviewed
-    if hashlib.sha256((root / "claude").read_bytes()).hexdigest() != runtime["patched_sha256"]:
-        raise RuntimeError("Installed Claude binary differs from its runtime record")
+    with (root / "claude").open("rb") as program:
+        if hashlib.file_digest(program, "sha256").hexdigest() != runtime["patched_sha256"]:
+            raise RuntimeError("Installed Claude binary differs from its runtime record")
     helper = output / "tls-cert"
     subprocess.run(["clang", "-O2", str(REPO / "tests/tls-cert.c"), "-lcrypto", "-o", str(helper)], check=True)
     cert, key = output / "cert.pem", output / "key.pem"
@@ -703,7 +818,10 @@ def main():
             ("optional-off-project-stop", "optional-off", False, True, True))
     gateway_controls = (("gateway-standard", "standard", False, False, False),
                         ("gateway-protected", "optional-off", False, False, False))
-    if args.custom_gateway:
+    if args.exporter_check:
+        scenarios = tuple((f"exporter-{protocol}-{mode}", mode, False, False, False)
+                          for protocol in ("json", "protobuf", "grpc") for mode in ("standard", "optional-off"))
+    elif args.custom_gateway:
         scenarios = (*gateway_controls,
                      ("gateway-default", "optional-off", False, False, False),
                      ("gateway-port-path", "optional-off", False, False, False),
@@ -732,14 +850,32 @@ def main():
                      ("settings-protected-safe", "optional-off", False, False, False),
                      ("settings-protected-once", "optional-off", False, False, False),
                      ("settings-protected-fallback", "optional-off", False, False, False))
+    aot = is_aot(root)
+    if aot:
+        if args.project_check or args.collector_check:
+            scenarios = (("observed-standard", "standard", False, False, False),
+                         ("observed-private", "optional-off", False, False, False))
+        elif args.settings_check:
+            scenarios = tuple(("settings-" + source, "optional-off", False, False, False)
+                              for source in ("env", "inline", "user", "file", "fallback"))
+        elif args.request_check:
+            # Non-streaming calls are exercised via the actual CLI's recovery path.
+            scenarios = tuple(s for s in scenarios if not s[0].endswith("-once"))
+        elif not args.custom_gateway:
+            scenarios = tuple(s for s in scenarios if not s[3])
     for name, mode, posture, callers, stop_project in scenarios:
         gateway = name.startswith("gateway-")
         gateway_url = {"gateway-default": None, "gateway-port-path": GATEWAY_URL + ":8443/" + GATEWAY_PATH_MARKER}.get(name, GATEWAY_URL)
+        protocol = None
+        if args.exporter_check:
+            protocol = {"json": "http/json", "protobuf": "http/protobuf", "grpc": "grpc"}[name.split("-")[1]]
         cases[name] = run_case(root, output / name, cert, key, mode, posture, callers, stop_project,
-                              args.project_check, args.collector_check, args.collector_profile.resolve() if args.collector_profile else None,
+                              args.project_check or (aot and args.collector_check), args.collector_check, args.collector_profile.resolve() if args.collector_profile else None,
                               (args.request_check or args.settings_check) and not gateway, name.endswith("-once"), name.endswith("-fallback"),
                               args.settings_check or name.endswith("-overrides"), name.endswith("-hints-off"),
-                              settings_reload=("safe" if name.endswith("-safe") else "full") if args.settings_check else None,
+                              settings_reload=("safe" if name.endswith("-safe") else "full") if args.settings_check and not aot else None,
+                              control_root=args.control_root, exporter_check=protocol,
+                              local_settings=name.removeprefix("settings-") if aot and args.settings_check else None,
                               custom_gateway=gateway, gateway_url=gateway_url, feature_flags_off=name == "gateway-flags-off",
                               gateway_reference=reference if name in ("gateway-standard", "gateway-protected") else None)
         summary = {"case": name, "passed": cases[name]["passed"], "failures": cases[name]["failures"],

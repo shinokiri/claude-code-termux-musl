@@ -1,6 +1,6 @@
 # 可选上报控制
 
-适配器 1.7.2 提供 `optional-off` 模式：在已验证的 Claude Code 二进制中停用已确认的
+适配器的 `optional-off` 模式在经过验证的 Claude Code 二进制中停用已确认的
 可选上报入口、初始化和导出组件。默认仍为 `standard`，保留用户原有的 Claude 设置。
 安装或升级适配器本身不会替用户启用这个选项。
 
@@ -15,33 +15,57 @@
 存在，其中可包含身份、设备和会话标识、提示词、工具结果及完成任务所需的上下文。客户端
 补丁不能约束服务端保存、关联或推断这些信息，也不构成操作系统网络隔离。
 
-2.1.330 和 2.1.335 的 API 密钥模式在使用自定义模型网关时，功能开关查询会向 `api.anthropic.com` 提供网关主机名和非默认端口。默认模型地址对应的查询会省略 `apiBaseUrlHost`。在设备测试中，`CLAUDE_CODE_GATEWAY_HINT_HEADERS=0` 仍然发送网关主机名，`CLAUDE_CODE_DISABLE_FEATURE_FLAGS=1` 则停止了远程功能查询。日常的 `optional-off` 保留远程功能分配。独立复测使用本地 TLS 接收器和合成 API 密钥。[自定义网关测试基准](../tests/privacy-gateway-reference.json)
+2.1.330、2.1.335 和 2.1.346 的 API 密钥模式在使用自定义模型网关时，功能开关查询会向 `api.anthropic.com` 提供网关主机名和非默认端口。默认模型地址对应的查询会省略 `apiBaseUrlHost`。在设备测试中，`CLAUDE_CODE_GATEWAY_HINT_HEADERS=0` 仍然发送网关主机名，`CLAUDE_CODE_DISABLE_FEATURE_FLAGS=1` 则停止了远程功能查询。日常的 `optional-off` 保留远程功能分配。独立复测使用本地 TLS 接收器和合成 API 密钥。[自定义网关测试基准](../tests/privacy-gateway-reference.json)
 
-## 使用
+## Claude Code 2.1.346 的安装与检查
+
+已选 `optional-off` 的用户运行 `claude update` 就会沿用原来的选择。新安装可以在源码目录执行
 
 ```bash
-claude-termux-manage privacy                  # 查看持久设置和当前版本支持情况
-claude-termux-manage privacy optional-off     # 本地自检通过后，关闭已确认的可选上报
-claude                                      # 新进程使用所选模式
-claude-termux-manage privacy standard         # 恢复用户原来的 Claude 隐私设置
+./install.sh --version 2.1.346 --privacy optional-off
+claude-termux-manage privacy
+claude --version
 ```
 
-模式保存在安装数据目录中的 `privacy-mode`，原子写入、权限 0600，独立于 Claude 的
-`settings.json`，更新与回退不会覆盖它。切换后需要结束并重新启动已有的 Claude 会话及
-后台进程；正在运行的进程保留启动时的策略。检查命令不会把旧进程标为已经受到保护。
+安装器默认沿用数据目录里的 `privacy-mode`，首次安装且未指定时使用 `standard`。
+每个 AOT 版本只安装一份可执行文件。管理器显示 `selection` 为 `install-time` 时，
+`claude-termux-manage privacy standard` 和 `CLAUDE_TERMUX_PRIVACY=standard`
+都不能把受保护程序临时切换成标准程序，反向同理。模式不匹配会拒绝启动。
+状态里的 `supported` 表示当前这份程序能否直接执行 `optional-off`，标准程序会显示 `false`。
+若要使用原始上报行为，需用 `./install.sh --version 2.1.346 --privacy standard` 重装。
+安装器仅在验收通过后写入新偏好，激活失败会恢复旧值。已经运行的会话继续使用原来的程序。
 
-临时选择可以使用 `CLAUDE_TERMUX_PRIVACY=optional-off claude` 或
-`CLAUDE_TERMUX_PRIVACY=standard claude`。显式选择优先于持久设置。原生执行层会向
-直接自启动的同一个 Claude 二进制传递所选关闭策略，即使调用方重建子进程环境。
-持久设置还会在每次 ELF 加载时独立读取，因此不依赖启动包装器或父进程存活。
-直接使用绕过适配器的官方二进制、旧适配版本或主动破坏加载链不在保证范围。
+## 2.1.346 的保护范围
 
-不设置 `DISABLE_TELEMETRY`、`DISABLE_GROWTHBOOK`、
-`CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC` 等共享功能开关。关闭模式在进程内设置
-错误上报、反馈命令和调查的专用关闭项，并停用遥测内容记录；不会改写用户配置文件。
-关闭模式也会阻止用户配置的第三方 OTel 导出，因此需要这些监控数据时应使用 `standard`。
+这个版本的 Bun 使用预编译应用代码，忽略环境提供的 JavaScript 预加载参数。
+安装器保留这一行为并根据版本档案选择专用实现。官方 npm 包先经 SHA-512 校验，
+解包后的程序还必须匹配官方 ARM64 musl 原始 SHA-256
+`316c7820a6f841eb7cffb2613ac39fe37d921d8e440a47d4b8f9c003c67ccbb5`。
+安装器校验档案、应用代码区摘要和 38 处原始内容，再按所选模式准备候选文件并校验结果。
+原生兼容库在启动时核对这 38 处内容，自启动的同一程序也会执行检查。
 
-## 控制位置
+- 已核对的入口包括事件总线和事件导出、插件遥测、错误与反馈、Datadog、OTel 初始化和追踪、
+  原始请求文件记录、组织指标、runner 诊断、artifact 预览上报以及缓存诊断。
+- 项目分析保留 Android 和 iOS 识别。文件访问对照覆盖 Gradle、Xcode、`.npmrc`、`.envrc`
+  及正常的 Read 操作。另有 Git 远端查询对照。早期版本更完整的项目输入矩阵仅适用于相应版本。
+- 不设置 `DISABLE_TELEMETRY`、`DISABLE_GROWTHBOOK` 或 `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC`
+  等共享开关。远程功能分配请求、常规提示缓存、工具耗时和上游的网关提示选项均保留。
+  本地对照显式开启 OTel，分别使用 HTTP JSON、HTTP protobuf 和 gRPC 接收日志、指标和追踪。
+- 启动器检查继承环境、用户 `settings.json`、`--settings` JSON 或普通文件中的
+  `CLAUDE_CODE_EXTRA_BODY` 和 `ANTHROPIC_CUSTOM_HEADERS`。只清理显式的顶层
+  `diagnostics` 及缓存诊断 beta。文件内容通过已解除目录链接的只读描述符传入，避免把文件里的
+  配置值复制到命令行。描述符在启动工具时关闭，原文件保持不变。
+- 此版本没有旧实现的通用 JavaScript 请求拦截层。对项目、托管配置、运行中的后续设置变更、
+  通过原生程序直接传入的覆盖项，以及第三方插件或工具的独立联网，不提供全面过滤保证。
+  安装验收使用受隔离的本地模拟服务，无法证明所有场景都没有上报。具体结果见
+  [设备验证](device-validation.md)和[2.1.346 复核记录](audits/2.1.346-privacy-update.json)。
+
+## 2.1.335 及更早档案的使用与控制位置
+
+以下说明适用于旧版的 JavaScript 预加载方案。对应版本可通过
+`claude-termux-manage privacy optional-off` 或 `claude-termux-manage privacy standard`
+更改偏好，也支持 `CLAUDE_TERMUX_PRIVACY` 临时选择。重启 Claude 及后台进程后生效。
+使用 `optional-off` 会同时关闭用户自己配置的第三方 OTel 导出。
 
 1. ELF 的兼容库读取模式，在 Bun 执行主程序前加载本版本的 `termux-privacy.mjs`。
    适配器只检查和修改指定 Claude 进程；继承 `BUN_OPTIONS` 的其他 Bun 程序不会被修改。
@@ -133,9 +157,9 @@ HTTP/2 中混用业务与可选请求的会话仍可以建立连接；请求层�
 已经存在的遥测队列不自动删除。关闭模式不会回放它们；恢复 `standard` 后由官方逻辑处理。
 普通会话历史、用户主动开启的其他调试日志及第三方工具文件也不由此功能清理。
 
-## 验证与更新
+## 历史档案的验证与更新
 
-当前最新档案针对 **Claude Code 2.1.335 / Bun 1.4.6 / 官方 ARM64 musl 包**，
+最后一份 JavaScript 预加载档案针对 **Claude Code 2.1.335 / Bun 1.4.6 / 官方 ARM64 musl 包**，
 原始二进制 SHA-256 为
 `9b9e21fbe655f56f7fea3e6f8468f5d44ddc5c8cea6b5cae9a41b44f23e18a94`。
 同时保留 2.1.330、2.1.326、2.1.321、2.1.317、2.1.316、2.1.310、2.1.303 / Bun 1.4.4、2.1.301 / Bun 1.4.3 档案，以及 2.1.296 档案；后者原始摘要为
@@ -295,7 +319,7 @@ node --test tests/test-request-policy.mjs
 关闭模式的安装路径暂不支持空白字符，因为当前 Bun 的 `BUN_OPTIONS` 参数解析不会按
 Shell 规则去除路径引号；遇到这种路径会明确拒绝启用，不带着失效的保护继续启动。
 
-## 尚未证明的范围
+## 旧版验证的其他限制
 
 分析包括反查嵌入的 JavaScript 与实际执行组件，但不等于整个 native/JavaScript 程序的
 完整控制流审计。内置遥测插件已增加直接组件验证和真实 CLI 调用验证，但尚未穷尽账号专属

@@ -1,5 +1,10 @@
 # 适配层与隐私数据流审计
 
+2026-12-13 的 1.8.0 适配 Claude 2.1.346 的 AOT 程序。每次安装只保留选定模式的可执行文件。
+下文关于 JavaScript 预加载、模块替换及按次选择模式的描述限于历史版本。
+新版的[保护范围](privacy.md)、[设备记录](device-validation.md)和[验收结果](audits/2.1.346-privacy-update.json)
+分别列出新实现、测试手段和已知限制。
+
 2026-11-21 的设备复测记录了自定义模型网关域名如何进入功能开关查询，并核对了后台工具的连接来源和近八次已验版本的规则变化。[Claude 2.1.330 出站行为复测](https://github.com/shinokiri/claude-code-termux-musl/blob/adapter-v1.7.14/research/egress-2.1.330/README.md)
 
 ## 2026-10-12：1.7.3 收尾复查
