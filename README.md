@@ -4,17 +4,18 @@
 的设备适配分支，基线为 `efd767cacdfdfccbfc94bc5b5628149f0d44a4d3`。
 使用 Anthropic 官方 `linux-arm64-musl` 二进制，在 Termux 中直接执行，无需 PRoot 或 glibc。
 
-**适配器 1.8.0 默认使用进程内执行与 Android DNS 兼容层。** ELF 自动加载兼容库，
+**适配器 1.8.1 默认使用进程内执行与 Android DNS 兼容层。** ELF 自动加载兼容库，
 Claude 自启动和 Termux 工具之间的运行库切换由原生层完成。日常运行无需 Shell/进程包装器、
 本地 HTTP 代理或 JavaScript API 补丁。详见[执行架构与边界](docs/native-execution.md)。
 
-**1.8.0 支持 Claude Code 2.1.346 / Bun 1.4.6。** 这个版本使用预编译的应用代码（AOT），
-不加载旧版 JavaScript 预加载脚本。安装器校验 Anthropic 官方 ARM64 musl 包和版本档案，
+**1.8.1 支持 [Claude Code 2.1.354](https://github.com/anthropics/claude-code/releases/tag/v2.1.354) / Bun 1.5.0。**
+已有 2.1.346 用户可直接执行 `claude update`。两个版本使用预编译应用代码（AOT），
+不加载旧版 JavaScript 预加载脚本。安装器分别校验官方 ARM64 musl 包和对应的隐私档案，
 按选定模式在本机准备一份程序。验收期间从候选程序生成临时对照，退出验收时随即清理。
-[2.1.346 验证记录](docs/audits/2.1.346-privacy-update.json)说明了本次改动、实测范围和限制。
+[2.1.354 验证记录](docs/audits/2.1.354-privacy-update.json)说明了本次改动、实测范围和限制。
 
 已有安装沿用原来的偏好。新安装默认使用 `standard`，如需关闭已确认的可选上报，
-请在安装时使用 `./install.sh --privacy optional-off`。**2.1.346 的模式随安装确定**。
+请在安装时使用 `./install.sh --privacy optional-off`。**2.1.346 和 2.1.354 的模式随安装确定**。
 `claude-termux-manage privacy` 可以查看状态。若确实需要改变模式，需重装所选版本并重新验收。
 环境变量和管理命令无法让同一份程序临时采用相反模式。
 
@@ -30,7 +31,7 @@ Claude 自启动和 Termux 工具之间的运行库切换由原生层完成。�
 见[2.1.310 复核记录](docs/audits/2.1.310-privacy-update.json)。此前 1.7.7 的配置重载修复
 及被拒绝的 1.7.6 候选经过，见[配置重载复核](docs/audits/2.1.303-settings-reload.json)。
 
-**Claude Code 2.1.346 的设备验收范围见[设备验证](docs/device-validation.md)。**
+**Claude Code 2.1.354 的设备验收范围见[设备验证](docs/device-validation.md)。**
 测试使用本地模拟 API 驱动真实 CLI，覆盖 Bash、Read、Write、Edit、Grep、Glob、脚本 Hook
 和 stdio MCP。真实账号登录、付费模型服务和长时间任务仍待验证。
 
@@ -65,7 +66,7 @@ claude
 可以直接使用以上命令，无须再修改 PATH。否则用绝对路径 `~/.local/bin/claude`，或将该目录
 加入 PATH；也可以安装时通过 `--bin-dir` 选择已有 PATH 目录。
 
-默认安装官方 `latest`；也可用 `--channel stable` 或 `--version 2.1.346` 指定首次安装版本。
+默认安装官方 `latest`；也可用 `--channel stable` 或 `--version 2.1.354` 指定首次安装版本。
 
 **安装完成后可以删除本地源码检出目录。** 日常启动、检查、更新 Claude 及适配代码和回退均使用
 独立安装中的文件。运行文件包含安装位置的绝对路径，不能直接移动；更换位置时应重新安装。
@@ -87,7 +88,7 @@ claude
 启动时显式设置的 `CLAUDE_CONFIG_DIR` 优先。切换版本不会回退或删除配置和凭据。普通运行保留
 用户的 HOME，因此可以使用已有的 Termux 项目和工具链。不要公开配置目录。
 
-2.1.346 的单个可执行文件约 308 MiB。更新时还要存放下载包、临时对照和测试文件。
+2.1.354 的单个可执行文件约 326 MiB。更新时还要存放下载包、临时对照和测试文件。
 本版要求至少 800 MiB 可用空间，建议预留 1 GiB。候选程序准备完成后清理已解包的 Claude 下载包。**1.7.5 起只保留当前版和正在使用的旧版，不专门保留回退副本。**
 `previous` 指针不再阻止清理；对应的旧版被删除时同时移除指针。Claude、后台任务、工具和
 管理命令通过进程租约保护使用中的文件。安装事务结束并释放管理器租约后，由当前管理器
@@ -120,7 +121,7 @@ claude update
 claude update --check                          # 只查询，不安装
 claude update --channel stable                 # 改为跟随官方 stable
 claude update --channel latest                 # 改回 latest
-claude update --version 2.1.346                 # 明确指定并固定 Claude 版本
+claude update --version 2.1.354                 # 明确指定并固定 Claude 版本
 claude-termux-manage updates                   # 查看设置和最近更新结果
 claude-termux-manage auto-update off            # 关闭后台更新
 claude-termux-manage auto-update on             # 开启；下次交互启动生效
@@ -143,7 +144,7 @@ claude-termux-manage rollback
 
 `doctor` 检查已安装文件的摘要、启动、命令链接和执行模式，不读取或输出密钥。
 `test` 重新测试原生执行、DNS、HTTPS、证书校验、工具、后台启动和进程租约。
-2.1.346 重测时需要为临时对照预留一份可执行文件的空间。
+重测 AOT 版本时需要为临时对照预留一份可执行文件的空间。
 显式执行 `claude-termux-manage test --with-proxy` 才构建并检查备用代理。
 
 Claude 直接来自 Anthropic 官方 npm musl 包，校验 SHA-512。默认 `standard` 模式可直接尝试新版本，
@@ -174,7 +175,8 @@ GitHub 查询失败时，仍可用现有适配代码尝试官方 Claude 更新�
   Claude/daemon/session 即使使用精简环境自启动，也会由 ELF 加载器加载兼容层。
 - `termux-exec.c` 分别编译为 musl 和 Bionic 库，检查目标解释器，处理脚本、常见路径和
   loader 环境切换；保留 PID、参数和内置工具 argv[0]。默认不设置官方 Shell/进程包装接口。
-- `termux-musl-dns.c` 将 libc `getaddrinfo` 接到 Android 已有的 `/dev/socket/dnsproxyd`。
+- `termux-musl-dns.c` 将 libc `getaddrinfo` 和 `getnameinfo` 反查接到 Android 的
+  `/dev/socket/dnsproxyd`。仅需数字地址或服务名时由 musl 本地处理。
   `termux-musl-resolver.c` 为 c-ares 提供进程内 socketpair，将其原始 DNS 请求交给系统
   `resnsend`。保留 c-ares 的记录解析、超时与取消，显式指定的 DNS 服务器也保留原始传输。
   没有 IP 监听端口、代理进程或硬编码公共 DNS。
@@ -198,7 +200,9 @@ WebSocket 继续由官方运行时处理。它不替代手机的 VPN，不拦截
 
 ## 开发与验收
 
-从源码准备私有调试运行文件：
+AOT 版本可执行 `python3 tests/test-aot.py` 核对档案、安装偏好和请求设置。
+已安装的版本通过 `claude-termux-manage test` 重跑设备验收，包含临时的相反模式对照。
+下方使用 2.1.296 演示旧版调试流程，依赖 JavaScript 预加载的探针限于支持该接口的程序。
 
 ```bash
 python3 tools/prepare-runtime.py --version 2.1.296
@@ -269,8 +273,8 @@ CLAUDE_TERMUX_DNS_MODE=http-proxy claude
 
 - [Anthropic 官方 npm 包](https://www.npmjs.com/package/@anthropic-ai/claude-code-linux-arm64-musl)
   由安装器下载，验证 registry 提供的 SHA-512 integrity；仓库不分发 Claude Code 程序。
-  适配器修改 ELF 解释器和动态依赖元数据。2.1.346 的 `optional-off` 还在本机修改应用代码中
-  38 处与可选采集和上报有关的位置。标准模式保留原始应用代码，两个模式均校验应用代码摘要。
+  适配器修改 ELF 解释器和动态依赖元数据。2.1.354 的 `optional-off` 还在本机修改应用代码中
+  40 处与可选采集和上报有关的位置。标准模式保留原始应用代码，两个模式均校验应用代码摘要。
 - [Termux exec](https://github.com/termux/termux-exec-package) 继续用于 Bionic 工具的平台执行支持。
   [官方进程包装文档](https://code.claude.com/docs/en/corporate-launcher)描述保留的旧版兼容接口。
 - musl 来自 Alpine `v3.24/main/aarch64/musl-1.2.6-r2.apk`，校验固定 SHA-256；固定摘要最初

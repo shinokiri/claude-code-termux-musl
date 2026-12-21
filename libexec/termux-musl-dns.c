@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: MIT
- * Resolve musl getaddrinfo calls through Android's existing DNS service.
+ * Resolve musl address and reverse lookups through Android's existing DNS service.
  * No listener, helper process, HTTP handling or TLS handling.
- * Protocol reference: AOSP bionic libc/dns/net/getaddrinfo.c.
+ * Protocol references: AOSP bionic getaddrinfo.c and DnsResolver/DnsProxyListener.cpp.
  */
 #define _GNU_SOURCE
 #include <arpa/inet.h>
@@ -20,7 +20,9 @@
 
 typedef int (*gai_fn)(const char *, const char *, const struct addrinfo *, struct addrinfo **);
 typedef void (*free_fn)(struct addrinfo *);
+typedef int (*gni_fn)(const struct sockaddr *, socklen_t, char *, socklen_t, char *, socklen_t, int);
 static gai_fn original_gai;
+static gni_fn original_gni;
 static free_fn original_free;
 static pthread_once_t init_once = PTHREAD_ONCE_INIT;
 static pthread_mutex_t owned_lock = PTHREAD_MUTEX_INITIALIZER;
@@ -46,6 +48,7 @@ __attribute__((constructor)) static void clear_loader_environment(void) {
 
 static void initialize(void) {
     *(void **)&original_gai = dlsym(RTLD_NEXT, "getaddrinfo");
+    *(void **)&original_gni = dlsym(RTLD_NEXT, "getnameinfo");
     *(void **)&original_free = dlsym(RTLD_NEXT, "freeaddrinfo");
 }
 
@@ -122,6 +125,83 @@ static int valid_token(const char *value) {
     return strlen(value) <= 1024;
 }
 
+static int dns_proxy_socket(void) {
+    struct sockaddr_un endpoint = {.sun_family = AF_UNIX};
+    const char *path = getenv("CLAUDE_TERMUX_DNS_SOCKET");
+    if (!path || !*path) path = "/dev/socket/dnsproxyd";
+    if (strlen(path) >= sizeof(endpoint.sun_path)) { errno = ENAMETOOLONG; return -1; }
+    strcpy(endpoint.sun_path, path);
+    int fd = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
+    if (fd < 0) return -1;
+    struct timeval timeout = {.tv_sec = 30};
+    setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof(timeout));
+    setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &timeout, sizeof(timeout));
+    if (connect(fd, (struct sockaddr *)&endpoint, sizeof(endpoint))) {
+        int saved = errno;
+        close(fd);
+        errno = saved;
+        return -1;
+    }
+    return fd;
+}
+
+/* Android's DnsProxyListener gethostbyaddr response begins with a
+ * length-prefixed canonical name. No aliases or address list are needed. */
+static int reverse_name(int fd, int family, const void *address, char *host, socklen_t hostlen) {
+    char literal[INET6_ADDRSTRLEN], command[96], status[4], name[NI_MAXHOST];
+    unsigned length = family == AF_INET ? 4 : 16;
+    if (!inet_ntop(family, address, literal, sizeof(literal))) return EAI_SYSTEM;
+    int count = snprintf(command, sizeof(command), "gethostbyaddr %s %u %d 0", literal, length, family);
+    if (count < 0 || (size_t)count >= sizeof(command) || send_all(fd, command, (size_t)count + 1) ||
+        receive_all(fd, status, sizeof(status))) return EAI_SYSTEM;
+    if (!memcmp(status, "401\0", 4)) return EAI_NONAME;
+    if (memcmp(status, "222\0", 4)) return EAI_FAIL;
+    uint32_t size;
+    if (read_u32(fd, &size) || size > sizeof(name)) return EAI_FAIL;
+    if (size < 2) return EAI_NONAME;
+    if (receive_all(fd, name, size) || name[size - 1] || memchr(name, 0, size - 1)) return EAI_FAIL;
+    if (size > hostlen) return EAI_OVERFLOW;
+    memcpy(host, name, size);
+    return 0;
+}
+
+/* Bun 1.5 uses libc for dns.lookupService. Keep numeric formatting, scope
+ * IDs and service names in musl. Never send a numeric-only call to Android. */
+int getnameinfo(const struct sockaddr *sa, socklen_t len, char *host, socklen_t hostlen,
+                char *service, socklen_t servlen, int flags) {
+    pthread_once(&init_once, initialize);
+    if (!original_gni) return EAI_SYSTEM;
+    if (!sa || len < sizeof(sa_family_t)) return EAI_FAMILY;
+    if (!termux_native_dns || !host || !hostlen || (flags & NI_NUMERICHOST))
+        return original_gni(sa, len, host, hostlen, service, servlen, flags);
+    int family = sa->sa_family;
+    const void *address;
+    if (family == AF_INET && len >= sizeof(struct sockaddr_in)) {
+        address = &((const struct sockaddr_in *)sa)->sin_addr;
+    } else if (family == AF_INET6 && len >= sizeof(struct sockaddr_in6)) {
+        const struct in6_addr *v6 = &((const struct sockaddr_in6 *)sa)->sin6_addr;
+        address = v6;
+        if (IN6_IS_ADDR_V4MAPPED(v6)) {
+            family = AF_INET;
+            address = v6->s6_addr + 12;
+        }
+    } else {
+        return EAI_FAMILY;
+    }
+    int error = EAI_SYSTEM;
+    int fd = dns_proxy_socket();
+    if (fd >= 0) {
+        error = reverse_name(fd, family, address, host, hostlen);
+        int saved = errno;
+        close(fd);
+        errno = saved;
+    }
+    if (error == EAI_OVERFLOW || (error && (flags & NI_NAMEREQD))) return error;
+    if (!error && (!service || !servlen)) return 0;
+    return original_gni(sa, len, error ? host : NULL, error ? hostlen : 0, service, servlen,
+                        (flags | NI_NUMERICHOST) & ~NI_NAMEREQD);
+}
+
 int getaddrinfo(const char *host, const char *service, const struct addrinfo *hints,
                 struct addrinfo **result) {
     pthread_once(&init_once, initialize);
@@ -142,19 +222,10 @@ int getaddrinfo(const char *host, const char *service, const struct addrinfo *hi
     if (strcasecmp(host, "localhost") == 0 || strcasecmp(host, "localhost.") == 0)
         return original_gai(host, service, hints, result);
 
-    struct sockaddr_un endpoint = {.sun_family = AF_UNIX};
-    const char *path = getenv("CLAUDE_TERMUX_DNS_SOCKET");
-    if (!path || !*path) path = "/dev/socket/dnsproxyd";
-    if (strlen(path) >= sizeof(endpoint.sun_path)) return EAI_SYSTEM;
-    strcpy(endpoint.sun_path, path);
-    int fd = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
+    int fd = dns_proxy_socket();
     if (fd < 0) return EAI_SYSTEM;
-    struct timeval timeout = {.tv_sec = 30};
-    setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof(timeout));
-    setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &timeout, sizeof(timeout));
     error = EAI_SYSTEM;
     struct addrinfo *head = NULL, **tail = &head;
-    if (connect(fd, (struct sockaddr *)&endpoint, sizeof(endpoint))) goto done;
     char command[2300];
     int size = snprintf(command, sizeof(command), "getaddrinfo %s %s %d %d %d %d 0",
         host, service ? service : "^", hints ? android_flags(hints->ai_flags) : -1,

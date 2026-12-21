@@ -30,6 +30,18 @@ if (isMainThread) {
   nativeControl.setServers(['127.0.0.1:' + process.env.DNS_TEST_CUSTOM_PORT]);
   expected.TXT = await nativeControl.resolveTxt('baseline-native-txt.dns-test.invalid');
   report.nativeTxtControl = expected.TXT;
+  // Bun 1.5 includes a type field on three structured answers. Require the
+  // same shape as direct UDP, while checking every value in the fixture.
+  const structured = new pdns.Resolver({timeout: 1000, tries: 1});
+  structured.setServers(['127.0.0.1:' + process.env.DNS_TEST_CUSTOM_PORT]);
+  report.nativeStructured = {};
+  for (const type of ['CAA', 'MX', 'SRV']) {
+    const direct = await structured[names[type]]('native-' + type + '.dns-test.invalid');
+    const typed = expected[type].map(item => ({...item, type}));
+    check(canonical(direct) === canonical(typed) || canonical(direct) === canonical(expected[type]),
+      'Unexpected native ' + type + ' answer: ' + JSON.stringify(direct));
+    report.nativeStructured[type] = expected[type] = direct;
+  }
   for (const type of types) {
     const method = names[type];
     const variants = {
@@ -56,6 +68,12 @@ if (isMainThread) {
   check(report.reverse[0] === 'ptr.example.invalid', 'reverse DNS');
   report.lookupService = await pdns.lookupService('203.0.113.7', 443);
   check(report.lookupService.hostname === 'ptr.example.invalid' && ['https', '443'].includes(report.lookupService.service), 'lookupService: ' + JSON.stringify(report.lookupService));
+  report.lookupService6 = await pdns.lookupService('2001:db8::7', 8443);
+  check(report.lookupService6.hostname === 'ptr.example.invalid' && ['https-alt', '8443'].includes(report.lookupService6.service),
+    'lookupService IPv6: ' + JSON.stringify(report.lookupService6));
+  const missingHost = await pdns.lookupService('203.0.113.8', 443).catch(error => error);
+  check(missingHost.code === 'ENOTFOUND', 'Missing reverse lookup: ' + missingHost);
+  report.errors.lookupService = missingHost.code;
   report.bunLookup = await bunDNS.lookup('bun-lookup.dns-test.invalid');
   check(report.bunLookup.some(item => item.address === '203.0.113.7'), 'Bun.dns.lookup');
   report.bunTxt = await bunDNS.resolveTxt('bun-txt.dns-test.invalid');

@@ -111,8 +111,9 @@ def image_check(root, run, env, record):
                               cwd=run, capture_output=True, timeout=12)
     if mismatch.returncode != 78 or b"does not match" not in mismatch.stderr:
         raise RuntimeError("An executable accepted a mismatched reporting mode")
-    return {"mode": record["privacy_mode"], "profile_sha256": termux_aot.PROFILE,
-            "sites": termux_aot.SITE_COUNT, "mismatch_rejected": True, "preload_ignored": True}
+    image = termux_aot.IMAGES[record["version"]]
+    return {"mode": record["privacy_mode"], "profile_sha256": image.profile_sha256,
+            "sites": image.site_count, "mismatch_rejected": True, "preload_ignored": True}
 
 
 def main():

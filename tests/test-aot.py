@@ -9,6 +9,7 @@ import stat
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / "libexec"))
@@ -23,18 +24,85 @@ class AotTests(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.data = Path(tmp.name)
-        self.profile = aot.profile_for(aot.VERSION)
+        self.profile = aot.profile_for("2.1.354")
         self.env = {"TMPDIR": tmp.name, "CLAUDE_CONFIG_DIR": tmp.name}
 
     def test_profile_exact_and_complete(self):
         self.assertIsNone(aot.profile_for("99.0.0"))
-        self.assertEqual(privacy.profiles(REPO)[aot.VERSION], self.profile)
-        self.assertEqual(len(list(aot.sites(self.profile))), 38)
-        self.assertEqual(len(aot.guard_header(self.profile).splitlines()),
-                         sum(len(before) // 4 for _, before, _ in aot.sites(self.profile)))
-        raw = (REPO / "libexec/privacy-profiles" / (aot.VERSION + ".json")).read_bytes()
-        self.assertEqual(hashlib.sha256(raw).hexdigest(), aot.PROFILE)
-        self.assertNotEqual(self.profile["code_sha256"], self.profile["optional_code_sha256"])
+        self.assertIsNone(aot.profile_for("../2.1.354"))
+        profiles = privacy.profiles(REPO)
+        for version, count in (("2.1.346", 38), ("2.1.354", 40)):
+            with self.subTest(version=version):
+                profile = aot.profile_for(version)
+                self.assertEqual(profiles[version], profile)
+                self.assertEqual(len(list(aot.sites(profile))), count)
+                self.assertEqual(len(aot.guard_header(profile).splitlines()),
+                                 sum(len(before) // 4 for _, before, _ in aot.sites(profile)))
+                raw = (REPO / "libexec/privacy-profiles" / (version + ".json")).read_bytes()
+                self.assertEqual(hashlib.sha256(raw).hexdigest(), aot.IMAGES[version].profile_sha256)
+                self.assertNotEqual(profile["code_sha256"], profile["optional_code_sha256"])
+
+    def test_profiles_are_bound_to_their_own_installed_version(self):
+        (self.data / "libexec").mkdir()
+        (self.data / "runtime").mkdir()
+        (self.data / "runtime/claude").touch()
+        selected = self.data / "libexec/privacy-profile.json"
+        for version, other in (("2.1.346", "2.1.354"), ("2.1.354", "2.1.346")):
+            with self.subTest(version=version):
+                profile = aot.profile_for(version)
+                selected.write_text(json.dumps(profile))
+                record = dict(privacy=aot.RUNTIME, version=version, privacy_mode="optional-off",
+                              original_sha256=profile["original_sha256"],
+                              privacy_profile_sha256=aot.IMAGES[version].profile_sha256)
+                self.assertTrue(privacy.supported(self.data, record))
+                for change in (dict(version=other), dict(version="2.1.999"), dict(privacy_mode="standard"),
+                               dict(privacy_profile_sha256=aot.IMAGES[other].profile_sha256),
+                               dict(original_sha256=aot.profile_for(other)["original_sha256"])):
+                    self.assertFalse(privacy.supported(self.data, dict(record, **change)))
+                selected.write_text(json.dumps(aot.profile_for(other)))
+                self.assertFalse(privacy.supported(self.data, record))
+                with self.assertRaisesRegex(RuntimeError, "profile mismatch"):
+                    aot.guard_header(dict(profile, claude=other))
+
+    def test_354_exporters_take_the_reviewed_exit_paths(self):
+        # Function-relative positions of the eligibility call and the existing
+        # disabled path. In the queue flush loop this continues to the next item.
+        exits = {30506: (216, 224), 30314: (148, 456), 31225: (624, 1248),
+                 503244: (76, 416), 503326: (52, 96), 31220: (40, 1488),
+                 31221: (32, 384)}  # shared product analytics and health metrics
+        sites = self.profile["sites"]["eventExporter"]
+        self.assertCountEqual((s["function"] for s in sites), exits)
+        for site in sites:
+            start, destination = exits[site["function"]]
+            before = int.from_bytes(bytes.fromhex(site["before"]), "little")
+            after = int.from_bytes(bytes.fromhex(site["after"]), "little")
+            self.assertEqual(before >> 26, 0b100101)  # BL
+            self.assertEqual(after >> 26, 0b000101)   # B
+            self.assertEqual(start + (after & 0x03ffffff) * 4, destination)
+
+    def test_354_project_keeps_result_initialization(self):
+        # The suspended project probe needs defined temporaries and the
+        # original result initialization before the two platform fields.
+        base = 35937048
+        edits = {s["offset"] - base: bytes.fromhex(s["after"]) for s in self.profile["sites"]["project"]}
+        self.assertEqual(len(edits[248]), 16)
+        self.assertEqual(len(edits[700]), 40)
+        self.assertFalse(any(pos < 1320 and pos + len(edit) > 1224 for pos, edit in edits.items()))
+        for pos, destination in ((248, 328), (700, 1224), (1320, 1380)):
+            last = pos + len(edits[pos]) - 4
+            branch = int.from_bytes(edits[pos][-4:], "little")
+            self.assertEqual(branch >> 26, 0b000101)
+            self.assertEqual(last + 4 * (branch & 0x03ffffff), destination)
+
+    def test_replaced_profile_file_is_rejected_before_loading(self):
+        directory = self.data / "privacy-profiles"
+        directory.mkdir()
+        for version, other in (("2.1.346", "2.1.354"), ("2.1.354", "2.1.346")):
+            (directory / (version + ".json")).write_bytes(
+                (REPO / "libexec/privacy-profiles" / (other + ".json")).read_bytes())
+            with self.subTest(version=version), mock.patch.object(aot, "__file__", str(self.data / "termux_aot.py")):
+                with self.assertRaisesRegex(RuntimeError, "Unrecognized Claude"):
+                    aot.profile_for(version)
 
     def test_altered_site_rejected(self):
         changed = copy.deepcopy(self.profile)
@@ -45,7 +113,7 @@ class AotTests(unittest.TestCase):
     def test_incorrect_binary_is_not_modified(self):
         path = self.data / "claude.candidate"
         path.write_bytes(b"fixture")
-        rec = dict(version=aot.VERSION, original_sha256="0" * 64, patched_sha256=aot.digest(path))
+        rec = dict(version=self.profile["claude"], original_sha256="0" * 64, patched_sha256=aot.digest(path))
         with self.assertRaisesRegex(RuntimeError, "original Claude"):
             aot.prepare(self.data, path, rec)
         rec["original_sha256"] = self.profile["original_sha256"]

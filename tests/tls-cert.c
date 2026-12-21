@@ -18,10 +18,13 @@ int main(int argc, char **argv) {
     X509_gmtime_adj(X509_get_notBefore(cert), -60);
     X509_gmtime_adj(X509_get_notAfter(cert), 86400);
     X509_set_pubkey(cert, key);
-    X509_NAME *name = X509_get_subject_name(cert);
-    X509_NAME_add_entry_by_txt(name, "CN", MBSTRING_ASC,
-        (const unsigned char *)"Local Termux TLS test", -1, -1, 0);
-    X509_set_issuer_name(cert, name);
+    X509_NAME *name = X509_NAME_new();
+    if (!name) return 4;
+    int named = X509_NAME_add_entry_by_txt(name, "CN", MBSTRING_ASC,
+        (const unsigned char *)"Local Termux TLS test", -1, -1, 0) &&
+        X509_set_subject_name(cert, name) && X509_set_issuer_name(cert, name);
+    X509_NAME_free(name);
+    if (!named) return 4;
     X509V3_CTX extctx;
     X509V3_set_ctx(&extctx, cert, cert, NULL, NULL, 0);
     X509_EXTENSION *ext = X509V3_EXT_conf_nid(NULL, &extctx, NID_subject_alt_name,

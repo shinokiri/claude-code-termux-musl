@@ -15,14 +15,14 @@
 存在，其中可包含身份、设备和会话标识、提示词、工具结果及完成任务所需的上下文。客户端
 补丁不能约束服务端保存、关联或推断这些信息，也不构成操作系统网络隔离。
 
-2.1.330、2.1.335 和 2.1.346 的 API 密钥模式在使用自定义模型网关时，功能开关查询会向 `api.anthropic.com` 提供网关主机名和非默认端口。默认模型地址对应的查询会省略 `apiBaseUrlHost`。在设备测试中，`CLAUDE_CODE_GATEWAY_HINT_HEADERS=0` 仍然发送网关主机名，`CLAUDE_CODE_DISABLE_FEATURE_FLAGS=1` 则停止了远程功能查询。日常的 `optional-off` 保留远程功能分配。独立复测使用本地 TLS 接收器和合成 API 密钥。[自定义网关测试基准](../tests/privacy-gateway-reference.json)
+2.1.330、2.1.335、2.1.346 和 2.1.354 的 API 密钥模式在使用自定义模型网关时，功能开关查询会向 `api.anthropic.com` 提供网关主机名和非默认端口。默认模型地址对应的查询会省略 `apiBaseUrlHost`。在设备测试中，`CLAUDE_CODE_GATEWAY_HINT_HEADERS=0` 仍然发送网关主机名，`CLAUDE_CODE_DISABLE_FEATURE_FLAGS=1` 则停止了远程功能查询。日常的 `optional-off` 保留远程功能分配。独立复测使用本地 TLS 接收器和合成 API 密钥。[自定义网关测试基准](../tests/privacy-gateway-reference.json)
 
-## Claude Code 2.1.346 的安装与检查
+## Claude Code 2.1.354 的安装与检查
 
 已选 `optional-off` 的用户运行 `claude update` 就会沿用原来的选择。新安装可以在源码目录执行
 
 ```bash
-./install.sh --version 2.1.346 --privacy optional-off
+./install.sh --version 2.1.354 --privacy optional-off
 claude-termux-manage privacy
 claude --version
 ```
@@ -32,17 +32,26 @@ claude --version
 `claude-termux-manage privacy standard` 和 `CLAUDE_TERMUX_PRIVACY=standard`
 都不能把受保护程序临时切换成标准程序，反向同理。模式不匹配会拒绝启动。
 状态里的 `supported` 表示当前这份程序能否直接执行 `optional-off`，标准程序会显示 `false`。
-若要使用原始上报行为，需用 `./install.sh --version 2.1.346 --privacy standard` 重装。
+若要使用原始上报行为，需用 `./install.sh --version 2.1.354 --privacy standard` 重装。
 安装器仅在验收通过后写入新偏好，激活失败会恢复旧值。已经运行的会话继续使用原来的程序。
 
-## 2.1.346 的保护范围
+## 2.1.354 和 2.1.346 的保护范围
 
-这个版本的 Bun 使用预编译应用代码，忽略环境提供的 JavaScript 预加载参数。
-安装器保留这一行为并根据版本档案选择专用实现。官方 npm 包先经 SHA-512 校验，
-解包后的程序还必须匹配官方 ARM64 musl 原始 SHA-256
-`316c7820a6f841eb7cffb2613ac39fe37d921d8e440a47d4b8f9c003c67ccbb5`。
-安装器校验档案、应用代码区摘要和 38 处原始内容，再按所选模式准备候选文件并校验结果。
-原生兼容库在启动时核对这 38 处内容，自启动的同一程序也会执行检查。
+这两个版本的 Bun 使用预编译应用代码，忽略环境提供的 JavaScript 预加载参数。
+官方 npm 包先经 SHA-512 校验，解包后的程序还必须匹配对应的 ARM64 musl 原始 SHA-256。
+安装器按版本核对档案摘要、代码区起点和长度、应用代码摘要及每处原始内容，
+按所选模式准备候选程序，再验证完整结果。原生兼容库启动时逐项检查，自启动的子进程同样受检。
+
+| Claude Code | Bun | 核对位置 | 官方 ARM64 musl 原始 SHA-256 |
+| --- | --- | ---: | --- |
+| [2.1.354](audits/2.1.354-privacy-update.json) | 1.5.0 | 40 | `d2d5cae70e2ccbcf85a6fa04b40b302c92d4aa22b26926f2162a3ddf9a72bc93` |
+| [2.1.346](audits/2.1.346-privacy-update.json) | 1.4.6 | 38 | `316c7820a6f841eb7cffb2613ac39fe37d921d8e440a47d4b8f9c003c67ccbb5` |
+
+2.1.354 的事件导出使用上游已有的跳过或退出路径，覆盖新增的产品分析和健康指标。
+反馈控制覆盖同一反馈接口的通知查询与提交。预览跟踪使用其独立的提前返回路径。
+工具日志控制包含 `OTEL_LOG_TOOL_NAMES`。这些改动仅针对可选上报，保留共享的登录、
+组织授权和功能分配判断。2.1.346 沿用原有档案，旧版的事件批次测试不能证明其每个
+导出判断都独立阻止了上报。
 
 - 已核对的入口包括事件总线和事件导出、插件遥测、错误与反馈、Datadog、OTel 初始化和追踪、
   原始请求文件记录、组织指标、runner 诊断、artifact 预览上报以及缓存诊断。
@@ -55,10 +64,10 @@ claude --version
   `CLAUDE_CODE_EXTRA_BODY` 和 `ANTHROPIC_CUSTOM_HEADERS`。只清理显式的顶层
   `diagnostics` 及缓存诊断 beta。文件内容通过已解除目录链接的只读描述符传入，避免把文件里的
   配置值复制到命令行。描述符在启动工具时关闭，原文件保持不变。
-- 此版本没有旧实现的通用 JavaScript 请求拦截层。对项目、托管配置、运行中的后续设置变更、
+- 这两个版本没有旧实现的通用 JavaScript 请求拦截层。对项目、托管配置、运行中的后续设置变更、
   通过原生程序直接传入的覆盖项，以及第三方插件或工具的独立联网，不提供全面过滤保证。
   安装验收使用受隔离的本地模拟服务，无法证明所有场景都没有上报。具体结果见
-  [设备验证](device-validation.md)和[2.1.346 复核记录](audits/2.1.346-privacy-update.json)。
+  [设备验证](device-validation.md)和上表中各版本的复核记录。
 
 ## 2.1.335 及更早档案的使用与控制位置
 

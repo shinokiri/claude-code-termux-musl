@@ -57,12 +57,13 @@ def supported(release, record=None):
     if profile.get("runtime") == "aot-arm64-v1":
         import termux_aot
         binary = release / "runtime/claude"
-        return (record.get("privacy") == termux_aot.RUNTIME and record.get("version") == termux_aot.VERSION
+        version = record.get("version")
+        return (record.get("privacy") == termux_aot.RUNTIME
                 and record.get("privacy_mode") == "optional-off"
                 and profile.get("policy_revision", 0) >= REQUIRED_POLICY_REVISION
-                and profile == termux_aot.profile_for(termux_aot.VERSION)
+                and profile == termux_aot.profile_for(version)
                 and record.get("original_sha256") == profile["original_sha256"]
-                and record.get("privacy_profile_sha256") == termux_aot.PROFILE
+                and record.get("privacy_profile_sha256") == termux_aot.IMAGES[version].profile_sha256
                 and binary.is_file() and not binary.is_symlink() and not binary.parent.is_symlink())
     return (profile.get("policy_revision", 0) >= REQUIRED_POLICY_REVISION
             and record.get("privacy") == "optional-v1" and record.get("version") == profile["claude"]

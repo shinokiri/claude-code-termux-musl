@@ -1,4 +1,4 @@
-"""Verified optional reporting controls for the ARM64 Bun AOT build of Claude 2.1.346.
+"""Verified optional reporting controls for reviewed ARM64 Bun AOT builds.
 
 Only the signed adapter's reviewed profile is accepted. No runtime script loader,
 third-party executable, dynamic pattern matching or generic patch input.
@@ -7,38 +7,61 @@ import hashlib
 import json
 import os
 from pathlib import Path
+from types import MappingProxyType
+from typing import NamedTuple
 
-VERSION = "2.1.346"
 RUNTIME = "aot-arm64-v1"
-PROFILE = "2d3880dec5fcb6d3402ecc816c1748528a9b56391997c1f12c13c3b472f2b9d1"
-CODE = 133103616
-SIZE = 168350744
-SITE_COUNT = 38
+
+
+class Image(NamedTuple):
+    profile_sha256: str
+    code_offset: int
+    code_size: int
+    site_count: int
+
+
+# Offsets refer to the ELF after the interpreter and compatibility library
+# have been installed. Never infer an unreviewed build's layout from its size.
+IMAGES = MappingProxyType({
+    "2.1.346": Image("2d3880dec5fcb6d3402ecc816c1748528a9b56391997c1f12c13c3b472f2b9d1",
+                     133103616, 168350744, 38),
+    "2.1.354": Image("62cb2f1d98b3e4528feeac22686f99dae5d2de66e6d1878984c3666dd536abba",
+                     137101312, 180900784, 40),
+})
 
 
 def profile_for(version):
-    if version != VERSION:
+    if not isinstance(version, str) or version not in IMAGES:
         return None
-    raw = (Path(__file__).parent / "privacy-profiles" / (VERSION + ".json")).read_bytes()
-    if hashlib.sha256(raw).hexdigest() != PROFILE:
-        raise RuntimeError("Unrecognized Claude 2.1.346 reporting profile")
-    return json.loads(raw)
+    raw = (Path(__file__).parent / "privacy-profiles" / (version + ".json")).read_bytes()
+    if hashlib.sha256(raw).hexdigest() != IMAGES[version].profile_sha256:
+        raise RuntimeError(f"Unrecognized Claude {version} reporting profile")
+    profile = json.loads(raw)
+    if profile["claude"] != version or profile["runtime"] != RUNTIME:
+        raise RuntimeError("AOT profile mismatch")
+    return profile
+
+
+def image_for(profile):
+    version = profile.get("claude") if isinstance(profile, dict) else None
+    if not version or profile != profile_for(version):
+        raise RuntimeError("AOT profile mismatch")
+    return IMAGES[version]
 
 
 def sites(profile):
-    if profile != profile_for(VERSION):
-        raise RuntimeError("AOT profile mismatch")
+    image = image_for(profile)
     entries = sorted((site["offset"], bytes.fromhex(site["before"]), bytes.fromhex(site["after"]))
                      for group in profile["sites"].values() for site in group)
-    if len(entries) != SITE_COUNT:
+    if len(entries) != image.site_count:
         raise RuntimeError("Incomplete AOT reporting profile")
     end = 0
     for offset, original, private in entries:
         if (offset < end or offset % 4 or not original or len(original) % 4 or
-                len(original) != len(private) or offset + len(original) > SIZE):
+                len(original) != len(private) or offset + len(original) > image.code_size):
             raise RuntimeError("Invalid AOT reporting site")
         end = offset + len(original)
-        yield CODE + offset, original, private
+        yield image.code_offset + offset, original, private
 
 
 def guard_header(profile):
@@ -57,11 +80,11 @@ def digest(path):
         return hashlib.file_digest(f, "sha256").hexdigest()
 
 
-def code_digest(path):
+def code_digest(path, image):
     with path.open("rb") as f:
-        f.seek(CODE)
+        f.seek(image.code_offset)
         result = hashlib.sha256()
-        left = SIZE
+        left = image.code_size
         while left:
             block = f.read(min(1024 * 1024, left))
             if not block:
@@ -74,8 +97,9 @@ def code_digest(path):
 def inspect_image(path, profile, mode):
     if mode not in ("standard", "optional-off"):
         raise RuntimeError("Invalid AOT reporting mode")
+    image = image_for(profile)
     expected = profile["optional_code_sha256" if mode == "optional-off" else "code_sha256"]
-    if path.is_symlink() or not path.is_file() or code_digest(path) != expected:
+    if path.is_symlink() or not path.is_file() or code_digest(path, image) != expected:
         raise RuntimeError("Unexpected Claude AOT image")
     with path.open("rb") as handle:
         for offset, original, private in sites(profile):
@@ -118,14 +142,15 @@ def prepare(root, candidate, record):
     _prepare_image(candidate, profile, "standard", mode)
     if mode == "optional-off":
         record["patch"] += ", reviewed optional reporting controls"
-    record.update(privacy=RUNTIME, privacy_mode=mode, privacy_profile_sha256=PROFILE,
+    record.update(privacy=RUNTIME, privacy_mode=mode, privacy_profile_sha256=IMAGES[record["version"]].profile_sha256,
                   standard_sha256=standard, patched_sha256=digest(candidate))
 
 
 def verify(root, record):
     profile = profile_for(record["version"])
     mode = record.get("privacy_mode")
-    if (profile is None or record.get("privacy") != RUNTIME or record.get("privacy_profile_sha256") != PROFILE
+    if (profile is None or record.get("privacy") != RUNTIME
+            or record.get("privacy_profile_sha256") != IMAGES[record["version"]].profile_sha256
             or mode not in ("standard", "optional-off")
             or record.get("original_sha256") != profile["original_sha256"]
             or (mode == "standard" and record.get("standard_sha256") != record.get("patched_sha256"))

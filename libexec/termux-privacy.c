@@ -76,6 +76,7 @@ static void private_environment(void) {
     privacy_env("OTEL_LOG_ASSISTANT_RESPONSES", "false");
     privacy_env("OTEL_LOG_TOOL_CONTENT", "false");
     privacy_env("OTEL_LOG_TOOL_DETAILS", "false");
+    privacy_env("OTEL_LOG_TOOL_NAMES", "false");
     privacy_env("OTEL_LOG_MANAGED_SETTINGS", "false");
 }
 #endif

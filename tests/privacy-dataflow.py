@@ -480,6 +480,7 @@ def run_case(root, directory, cert, key, mode, posture, observe_callers=False, s
     env["NO_PROXY"] = env["no_proxy"] = "127.0.0.1,localhost"
     if exporter_check:
         env.update(CLAUDE_CODE_ENABLE_TELEMETRY="1", OTEL_LOG_USER_PROMPTS="true",
+                   OTEL_LOG_TOOL_NAMES="true", OTEL_LOG_TOOL_DETAILS="true",
                    OTEL_METRICS_EXPORTER="otlp", OTEL_LOGS_EXPORTER="otlp", OTEL_TRACES_EXPORTER="otlp",
                    CLAUDE_CODE_ENHANCED_TELEMETRY_BETA="1", OTEL_TRACES_EXPORT_INTERVAL="100",
                    OTEL_EXPORTER_OTLP_PROTOCOL=exporter_check, OTEL_LOGS_EXPORT_INTERVAL="100",
@@ -655,7 +656,9 @@ def run_case(root, directory, cert, key, mode, posture, observe_callers=False, s
         if mode == "optional-off":
             protected_paths = ("/api/claude_code/metrics", "/api/claude_code/organizations/metrics_enabled",
                                "/api/frame/track", "/api/claude_cli_feedback")
-            if any(r["path"].startswith(protected_paths) for r in state["requests"]):
+            if any(r["path"].startswith(protected_paths) or
+                   (r["host"] or "").partition(":")[0].lower().endswith(".datadoghq.com")
+                   for r in state["requests"]):
                 failures.append("An optional reporting route was still contacted")
     if state["observer"].get("broadFlags") or ((aot or mode == "optional-off") and not state["observer"].get("ready")):
         failures.append("Expected privacy state was not observed")

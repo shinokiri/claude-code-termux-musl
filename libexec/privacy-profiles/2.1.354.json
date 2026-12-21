@@ -1,0 +1,284 @@
+{
+  "schema": 2,
+  "policy_revision": 9,
+  "claude": "2.1.354",
+  "bun": "1.5.0",
+  "runtime": "aot-arm64-v1",
+  "original_sha256": "d2d5cae70e2ccbcf85a6fa04b40b302c92d4aa22b26926f2162a3ddf9a72bc93",
+  "code_sha256": "9bf27b0f148fea45c01c19d1366267533aa92ea67f245f8f4c3776bac07ed81c",
+  "optional_code_sha256": "9e9b1c469c273034bebd8d0d61f9a800951181ace05417fb7e2071927dde9723",
+  "sites": {
+    "fileCount": [
+      {
+        "function": 507673,
+        "offset": 35724248,
+        "before": "494f48d1",
+        "after": "19000014"
+      }
+    ],
+    "runnerDiagnostics": [
+      {
+        "function": 531925,
+        "offset": 174875012,
+        "before": "c3de81d2",
+        "after": "83000014"
+      }
+    ],
+    "orgMetrics": [
+      {
+        "function": 121414,
+        "offset": 23485156,
+        "before": "fd7bbfa9fd030091",
+        "after": "c00080d2c0035fd6"
+      }
+    ],
+    "startupAnalytics": [
+      {
+        "function": 523108,
+        "offset": 12556644,
+        "before": "400180d2",
+        "after": "aa020014"
+      },
+      {
+        "function": 502536,
+        "offset": 22753824,
+        "before": "a9a8b597",
+        "after": "02000014"
+      }
+    ],
+    "project": [
+      {
+        "function": 513074,
+        "offset": 35937296,
+        "before": "0f086d95e00308f869999fd20900a0f2",
+        "after": "410180d2e10707a9e10308f811000014"
+      },
+      {
+        "function": 513074,
+        "offset": 35937392,
+        "before": "615581d2",
+        "after": "03000014"
+      },
+      {
+        "function": 513074,
+        "offset": 35937424,
+        "before": "49609cd2892ca0f231c76d95e30300aa",
+        "after": "550180d2540180d2530180d221000014"
+      },
+      {
+        "function": 513074,
+        "offset": 35937748,
+        "before": "e20316aa09619cd2892ca0f2c79d6f95e20317aae40300aa49619cd2892ca0f2c29d6f95e50300aa",
+        "after": "400180d2f30300aaf40300aaf50300aaf60300aaf70300aaf80300aae08303f8e08300f87a000014"
+      },
+      {
+        "function": 513074,
+        "offset": 35938368,
+        "before": "e10300aa",
+        "after": "0f000014"
+      },
+      {
+        "function": 513074,
+        "offset": 35938460,
+        "before": "e20345f8",
+        "after": "10000014"
+      },
+      {
+        "function": 513074,
+        "offset": 35938572,
+        "before": "208049f8",
+        "after": "03000014"
+      },
+      {
+        "function": 513074,
+        "offset": 35938764,
+        "before": "891a8052",
+        "after": "d7ffff17"
+      }
+    ],
+    "rawApiRecording": [
+      {
+        "function": 107899,
+        "offset": 23275488,
+        "before": "60fa7c92",
+        "after": "1b000014"
+      }
+    ],
+    "trace": [
+      {
+        "function": 77488,
+        "offset": 8854984,
+        "before": "fd7bbfa9fd030091",
+        "after": "00008052c0035fd6"
+      },
+      {
+        "function": 77472,
+        "offset": 8853560,
+        "before": "fd7bbfa9fd030091",
+        "after": "c00080d2c0035fd6"
+      }
+    ],
+    "otel": [
+      {
+        "function": 121389,
+        "offset": 23485088,
+        "before": "fd7bbfa9fd030091",
+        "after": "c00080d2c0035fd6"
+      },
+      {
+        "function": 121443,
+        "offset": 23486008,
+        "before": "fd7bbfa9fd030091",
+        "after": "c00080d2c0035fd6"
+      },
+      {
+        "function": 41309,
+        "offset": 11832868,
+        "before": "fd7bbfa9fd030091",
+        "after": "00008052c0035fd6"
+      },
+      {
+        "function": 504669,
+        "offset": 11834136,
+        "before": "5f2800f1",
+        "after": "5b010014"
+      }
+    ],
+    "datadog": [
+      {
+        "function": 504644,
+        "offset": 35590604,
+        "before": "98388197",
+        "after": "05000014"
+      }
+    ],
+    "errors": [
+      {
+        "function": 41162,
+        "offset": 61664012,
+        "before": "fd7bbfa9fd030091",
+        "after": "400180d2c0035fd6"
+      },
+      {
+        "function": 35970,
+        "offset": 3824440,
+        "before": "fd7bbfa9fd030091",
+        "after": "c00080d2c0035fd6"
+      },
+      {
+        "function": 35968,
+        "offset": 3824020,
+        "before": "fd7bbfa9fd030091",
+        "after": "00008052c0035fd6"
+      }
+    ],
+    "feedback": [
+      {
+        "function": 524901,
+        "offset": 146377296,
+        "before": "61010054",
+        "after": "01000014"
+      },
+      {
+        "function": 524932,
+        "offset": 146503608,
+        "before": "54734bd1",
+        "after": "47000014"
+      }
+    ],
+    "artifactTracking": [
+      {
+        "function": 506983,
+        "offset": 72628032,
+        "before": "e8740397",
+        "after": "06000014"
+      }
+    ],
+    "cacheDiagnosis": [
+      {
+        "function": 108729,
+        "offset": 22180432,
+        "before": "044fbc97",
+        "after": "00008052"
+      },
+      {
+        "function": 110199,
+        "offset": 22211240,
+        "before": "ee30bc97",
+        "after": "00008052"
+      }
+    ],
+    "pluginTelemetry": [
+      {
+        "function": 163961,
+        "offset": 11618260,
+        "before": "e20314aa",
+        "after": "2a000014"
+      }
+    ],
+    "eventBus": [
+      {
+        "function": 6705,
+        "offset": 2298848,
+        "before": "fd7bbfa9fd030091",
+        "after": "400180d2c0035fd6"
+      },
+      {
+        "function": 6707,
+        "offset": 2299140,
+        "before": "fd7bbfa9fd030091",
+        "after": "400180d2c0035fd6"
+      },
+      {
+        "function": 6700,
+        "offset": 3263912,
+        "before": "fd7bbfa9fd030091",
+        "after": "20008052c0035fd6"
+      }
+    ],
+    "eventExporter": [
+      {
+        "function": 30506,
+        "offset": 3626516,
+        "before": "1ca7fc97",
+        "after": "02000014"
+      },
+      {
+        "function": 30314,
+        "offset": 4595432,
+        "before": "e7f4f897",
+        "after": "4d000014"
+      },
+      {
+        "function": 31225,
+        "offset": 3678476,
+        "before": "5e74fc97",
+        "after": "9c000014"
+      },
+      {
+        "function": 503244,
+        "offset": 4592368,
+        "before": "84e9ff97",
+        "after": "55000014"
+      },
+      {
+        "function": 503326,
+        "offset": 10680712,
+        "before": "deafe897",
+        "after": "0b000014"
+      },
+      {
+        "function": 31220,
+        "offset": 57442532,
+        "before": "685c2f97",
+        "after": "6a010014"
+      },
+      {
+        "function": 31221,
+        "offset": 57444540,
+        "before": "725a2f97",
+        "after": "58000014"
+      }
+    ]
+  }
+}

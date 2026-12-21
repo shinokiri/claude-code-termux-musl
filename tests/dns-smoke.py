@@ -38,7 +38,7 @@ def main():
         parser.error('--stress-cycles must be 0..100')
     root = args.root.resolve()
     state = {'records': collections.Counter(), 'names': collections.Counter(), 'custom_udp': 0,
-             'active_parallel': 0, 'peak_parallel': 0}
+             'active_parallel': 0, 'peak_parallel': 0, 'reverse': []}
     lock = threading.Lock()
     records = {
         1: socket.inet_aton('203.0.113.7'), 28: socket.inet_pton(socket.AF_INET6, '2001:db8::7'),
@@ -77,6 +77,8 @@ def main():
         elif host.startswith('cancel.'):
             time.sleep(0.5)
         rcode = next((code for prefix, code in [('missing.', 3), ('failure.', 2), ('refused.', 5)] if host.startswith(prefix)), 0)
+        if host == '8.113.0.203.in-addr.arpa':
+            rcode = 3
         answer_records = []
         if not rcode and not host.startswith('empty.'):
             if custom and host.startswith('custom'):
@@ -103,7 +105,23 @@ def main():
                     command.extend(chunk)
                     if len(command) > 4096:
                         return
-                operation, network, flags, encoded = command[:-1].decode('ascii').split()
+                parts = command[:-1].decode('ascii').split()
+                if parts[0] == 'gethostbyaddr':
+                    _, address, length, family, network = parts
+                    packed = socket.inet_pton(int(family), address)
+                    if len(packed) != int(length) or network != '0':
+                        raise ValueError('Unexpected Android reverse lookup')
+                    with lock:
+                        state['reverse'].append(address)
+                    if address == '203.0.113.8':
+                        self.request.sendall(b'401\0')
+                    elif address in ('203.0.113.7', '2001:db8::7'):
+                        host = b'ptr.example.invalid\0'
+                        self.request.sendall(b'222\0' + struct.pack('!I', len(host)) + host)
+                    else:
+                        raise ValueError('Unexpected reverse address')
+                    return
+                operation, network, flags, encoded = parts
                 if operation != 'resnsend' or network != '0' or flags != '0':
                     raise ValueError('Unexpected Android DNS command')
                 host, rcode, packet = response(base64.b64decode(encoded, validate=True))
@@ -156,7 +174,7 @@ def main():
             report = json.loads((run / 'report.json').read_text())
             assert state['peak_parallel'] >= 8, 'DNS bridge serialized parallel queries'
             assert state['names']['large.dns-test.invalid'] >= 2, 'Large answer did not exercise TCP fallback'
-            assert state['custom_udp'] == 7, 'Explicit DNS servers did not use their own transport'
+            assert state['custom_udp'] == 10, 'Explicit DNS servers did not use their own transport'
             report['observed'] = state
             if args.report:
                 args.report.write_text(json.dumps(report, indent=2) + '\n')

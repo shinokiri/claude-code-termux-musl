@@ -1,0 +1,395 @@
+{
+  "schema": 1,
+  "date": "2026-12-21",
+  "adapter": "1.8.1",
+  "claude": "2.1.354",
+  "platform": "Android ARM64 Termux",
+  "bun": "1.5.0",
+  "package": {
+    "name": "@anthropic-ai/claude-code-linux-arm64-musl",
+    "npm_integrity": "sha512-BZemWV5BaBaN/cKThLIedYpVbmg+l5iAWZZQnalLNnHo9Nu3HNra8DRaEIX3m/FN8jwOiBELvS5NbxqP05pxLA==",
+    "official_sha256": "d2d5cae70e2ccbcf85a6fa04b40b302c92d4aa22b26926f2162a3ddf9a72bc93",
+    "official_size": 341865496,
+    "upstream_commit": "953b9dcc1f3e9f855ae1ace54305cac95e733823"
+  },
+  "implementation": {
+    "runtime": "aot-arm64-v1",
+    "policy_revision": 9,
+    "profile_sha256": "62cb2f1d98b3e4528feeac22686f99dae5d2de66e6d1878984c3666dd536abba",
+    "standard_application_code_sha256": "9bf27b0f148fea45c01c19d1366267533aa92ea67f245f8f4c3776bac07ed81c",
+    "protected_application_code_sha256": "9e9b1c469c273034bebd8d0d61f9a800951181ace05417fb7e2071927dde9723",
+    "reviewed_locations": {
+      "fileCount": 1,
+      "runnerDiagnostics": 1,
+      "orgMetrics": 1,
+      "startupAnalytics": 2,
+      "project": 8,
+      "rawApiRecording": 1,
+      "trace": 2,
+      "otel": 4,
+      "datadog": 1,
+      "errors": 3,
+      "feedback": 2,
+      "artifactTracking": 1,
+      "cacheDiagnosis": 2,
+      "pluginTelemetry": 1,
+      "eventBus": 3,
+      "eventExporter": 7
+    },
+    "locations": 40,
+    "functions": 33,
+    "arm64_words": 67,
+    "binding": "One executable per installation. The launcher checks installation mode. The 2.1.346 and 2.1.354 AOT layouts and digests are separate.",
+    "control": "Restore a temporary standard control for the protected installation and verify the complete file against the pre-policy ELF digest."
+  },
+  "acceptance": {
+    "gates_passed": [
+      "release_lease",
+      "native_execution",
+      "network",
+      "tools",
+      "self_spawn_tools",
+      "background_tools",
+      "process_wrapper",
+      "privacy",
+      "privacy_raw_body_control",
+      "privacy_tools",
+      "privacy_background",
+      "privacy_project",
+      "privacy_collectors",
+      "privacy_requests",
+      "privacy_settings",
+      "privacy_exporters",
+      "privacy_gateway"
+    ],
+    "model_service": "Local test receivers with synthetic credentials only.",
+    "native_execution": [
+      "execve",
+      "execv",
+      "execvp",
+      "execvpe",
+      "execl",
+      "execlp",
+      "execle",
+      "fexecve"
+    ],
+    "bundled_tools": [
+      "ugrep",
+      "bfs"
+    ],
+    "network": [
+      "Android DNS fixture",
+      "negative DNS result",
+      "SNI",
+      "HTTPS model request",
+      "hostname mismatch rejected"
+    ],
+    "tools": [
+      "Bash",
+      "Read",
+      "Write",
+      "Edit",
+      "Grep",
+      "Glob",
+      "stdio MCP",
+      "SessionStart hook",
+      "daemon and background session"
+    ],
+    "denied_fixture_activity": "The isolated test guard rejected DNS attempts to 0.0.0.0:53 from git-remote-http in the background tests.",
+    "mode": "optional-off",
+    "isolated_groups": 17,
+    "all_descendants_reaped": true,
+    "doctor": {
+      "file_integrity": "passed",
+      "startup": "passed",
+      "command_links": "passed"
+    },
+    "case_counts": {
+      "privacy_project": 2,
+      "privacy_collectors": 2,
+      "privacy_requests": 10,
+      "privacy_settings": 5,
+      "privacy_exporters": 6,
+      "privacy_gateway": 6
+    },
+    "raw_body_files": {
+      "privacy_raw_body_control": 17,
+      "privacy_tools": 0,
+      "privacy_background": 0
+    },
+    "project_file_access": {
+      "observed-standard": [
+        ".envrc",
+        ".npmrc",
+        "App.xcodeproj/project.pbxproj",
+        "build.gradle",
+        "fixture.txt"
+      ],
+      "observed-private": [
+        "App.xcodeproj/project.pbxproj",
+        "build.gradle",
+        "fixture.txt"
+      ]
+    },
+    "event_batches": {
+      "request-standard": 2,
+      "request-protected": 0,
+      "request-protected-fallback": 0,
+      "request-protected-posture": 0,
+      "request-standard-overrides": 2,
+      "request-protected-overrides": 0,
+      "request-standard-hints-off": 2,
+      "request-protected-hints-off": 0,
+      "gateway-standard": 1,
+      "gateway-protected": 0
+    },
+    "model_requests": {
+      "request-standard": 3,
+      "request-protected": 3,
+      "request-protected-fallback": 5,
+      "request-protected-posture": 3,
+      "request-standard-overrides": 3,
+      "request-protected-overrides": 3,
+      "request-standard-hints-off": 3,
+      "request-protected-hints-off": 3,
+      "gateway-standard": 3,
+      "gateway-protected": 3
+    },
+    "explicit_otel": {
+      "exporter-json-standard": {
+        "/v1/logs": 5,
+        "/v1/metrics": 4,
+        "/v1/traces": 3
+      },
+      "exporter-json-optional-off": {},
+      "exporter-protobuf-standard": {
+        "/v1/logs": 5,
+        "/v1/metrics": 4,
+        "/v1/traces": 3
+      },
+      "exporter-protobuf-optional-off": {},
+      "exporter-grpc-standard": {
+        "/opentelemetry.proto.collector.logs.v1.LogsService/Export": 5,
+        "/opentelemetry.proto.collector.metrics.v1.MetricsService/Export": 4,
+        "/opentelemetry.proto.collector.trace.v1.TraceService/Export": 3
+      },
+      "exporter-grpc-optional-off": {}
+    },
+    "gateway_host_field": {
+      "gateway-standard": true,
+      "gateway-protected": true,
+      "gateway-default": false,
+      "gateway-port-path": true,
+      "gateway-hints-off": true,
+      "gateway-flags-off": false
+    },
+    "denied_git_dns_attempts": {
+      "background_tools": 8,
+      "privacy_background": 8
+    }
+  },
+  "standard_installation": {
+    "mode": "standard",
+    "isolated_groups": 17,
+    "all_descendants_reaped": true,
+    "doctor": {
+      "file_integrity": "passed",
+      "startup": "passed",
+      "command_links": "passed"
+    },
+    "case_counts": {
+      "privacy_project": 2,
+      "privacy_collectors": 2,
+      "privacy_requests": 10,
+      "privacy_settings": 5,
+      "privacy_exporters": 6,
+      "privacy_gateway": 6
+    },
+    "raw_body_files": {
+      "privacy_raw_body_control": 17,
+      "privacy_tools": 0,
+      "privacy_background": 0
+    },
+    "project_file_access": {
+      "observed-standard": [
+        ".envrc",
+        ".npmrc",
+        "App.xcodeproj/project.pbxproj",
+        "build.gradle",
+        "fixture.txt"
+      ],
+      "observed-private": [
+        "App.xcodeproj/project.pbxproj",
+        "build.gradle",
+        "fixture.txt"
+      ]
+    },
+    "event_batches": {
+      "request-standard": 2,
+      "request-protected": 0,
+      "request-protected-fallback": 0,
+      "request-protected-posture": 0,
+      "request-standard-overrides": 2,
+      "request-protected-overrides": 0,
+      "request-standard-hints-off": 2,
+      "request-protected-hints-off": 0,
+      "gateway-standard": 1,
+      "gateway-protected": 0
+    },
+    "model_requests": {
+      "request-standard": 3,
+      "request-protected": 3,
+      "request-protected-fallback": 5,
+      "request-protected-posture": 3,
+      "request-standard-overrides": 3,
+      "request-protected-overrides": 3,
+      "request-standard-hints-off": 3,
+      "request-protected-hints-off": 3,
+      "gateway-standard": 3,
+      "gateway-protected": 3
+    },
+    "explicit_otel": {
+      "exporter-json-standard": {
+        "/v1/logs": 5,
+        "/v1/metrics": 4,
+        "/v1/traces": 3
+      },
+      "exporter-json-optional-off": {},
+      "exporter-protobuf-standard": {
+        "/v1/logs": 6,
+        "/v1/metrics": 4,
+        "/v1/traces": 4
+      },
+      "exporter-protobuf-optional-off": {},
+      "exporter-grpc-standard": {
+        "/opentelemetry.proto.collector.logs.v1.LogsService/Export": 7,
+        "/opentelemetry.proto.collector.metrics.v1.MetricsService/Export": 4,
+        "/opentelemetry.proto.collector.trace.v1.TraceService/Export": 5
+      },
+      "exporter-grpc-optional-off": {}
+    },
+    "gateway_host_field": {
+      "gateway-standard": true,
+      "gateway-protected": true,
+      "gateway-default": false,
+      "gateway-port-path": true,
+      "gateway-hints-off": true,
+      "gateway-flags-off": false
+    },
+    "denied_git_dns_attempts": {
+      "background_tools": 8,
+      "privacy_background": 8
+    }
+  },
+  "supplemental_tests": {
+    "main_request_settings": {
+      "print-fable-private": {
+        "model": "claude-fable-5-2",
+        "effort": "max",
+        "thinking": "adaptive",
+        "display": "omitted"
+      },
+      "print-fable-standard": {
+        "model": "claude-fable-5-2",
+        "effort": "max",
+        "thinking": "adaptive",
+        "display": "omitted"
+      },
+      "tui-fable-no-summary-private": {
+        "model": "claude-fable-5-2",
+        "effort": "max",
+        "thinking": "adaptive",
+        "display": "updates"
+      },
+      "tui-fable-private": {
+        "model": "claude-fable-5-2",
+        "effort": "max",
+        "thinking": "adaptive",
+        "display": "summarized"
+      },
+      "tui-fable-standard": {
+        "model": "claude-fable-5-2",
+        "effort": "max",
+        "thinking": "adaptive",
+        "display": "summarized"
+      },
+      "tui-opus-private": {
+        "model": "claude-opus-4-6",
+        "effort": "max",
+        "thinking": "adaptive",
+        "display": "summarized"
+      }
+    },
+    "settings_scope": "Synthetic interactive terminals and print mode. Checks cover main model request fields, successful completion, observer readiness and absence of broad flags. They do not require the three tool calls used by the separate tool tests.",
+    "stability": {
+      "project": {
+        "pairs": 25,
+        "model_requests": 150,
+        "event_batches": {
+          "standard": 49,
+          "optional-off": 0
+        }
+      },
+      "collectors": {
+        "pairs": 25,
+        "model_requests": 150,
+        "event_batches": {
+          "standard": 50,
+          "optional-off": 0
+        }
+      }
+    },
+    "stability_scope": "Two earlier candidate runs failed in the project check. A stress run reproduced crashes in two of twenty protected cases. The revised profile preserves initialization around the asynchronous project check. Both 25-pair runs used that profile before the final DNS bridge change. No failures were ignored. A unique cause of the earlier Bun crashes was not established.",
+    "bridge": {
+      "harness": "Standalone public Bun 1.5.0 musl harness. The real Claude binary covers the built-in tools separately.",
+      "native_exec_cases": 53,
+      "dns_types": [
+        "A",
+        "AAAA",
+        "ANY",
+        "CAA",
+        "CNAME",
+        "MX",
+        "NAPTR",
+        "NS",
+        "PTR",
+        "SOA",
+        "SRV",
+        "TXT"
+      ],
+      "interfaces_per_type": 5,
+      "dns_workers": 4,
+      "concurrent_dns_queries": 64,
+      "large_records": 48,
+      "concurrent_large_responses": 24,
+      "custom_udp_queries": 10,
+      "reverse_queries": [
+        "203.0.113.7",
+        "2001:db8::7",
+        "203.0.113.8"
+      ],
+      "stress_cycles": 3,
+      "stress_queries": 192,
+      "direct_getnameinfo_cases": 16,
+      "android_loopback_reverse": [
+        "127.0.0.1",
+        "::1"
+      ],
+      "wss": "connected",
+      "wrong_certificate_rejected": true,
+      "parent_exit_network": true,
+      "parent_exit_record_dns": true
+    }
+  },
+  "limitations": [
+    "The AOT observations cover selected reporters and CLI behavior. They cannot establish absence of all collection.",
+    "Inherited environment and initial user and command-line settings are checked. Later overrides, managed and project settings, direct native overrides and independent tools can behave differently.",
+    "Business requests, identifiers, prompts, tool results and server-side processing remain. Feature queries can include a custom gateway hostname and non-default port even with CLAUDE_CODE_GATEWAY_HINT_HEADERS=0.",
+    "No real login, paid model, Remote Control session, organization-specific policy or system TUN test."
+  ],
+  "regression": {
+    "python_passed": 107,
+    "node_passed": 11,
+    "failures": 0
+  }
+}

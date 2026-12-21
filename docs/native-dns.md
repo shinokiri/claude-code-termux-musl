@@ -3,14 +3,20 @@
 1.2 默认结构是官方 musl 二进制和进程内执行/DNS 兼容层，ELF 动态依赖保证每个 Claude
 进程都加载兼容库。它不创建本地 HTTP CONNECT 代理，不改写 Claude Code 的 JavaScript。
 执行层及迁移细节见[原生执行架构](native-execution.md)。
-## 两条解析路径
+
+## 解析路径
 
 | 调用路径 | 兼容方式 |
 | --- | --- |
 | 普通网络连接的 libc `getaddrinfo` | 调用 Android 已有 DNS Unix socket 的 `getaddrinfo` 协议；转换 musl/Bionic 的标志和错误码 |
+| Bun 1.5 的 `dns.lookupService` | libc `getnameinfo` 的 IPv4、IPv6 反查通过 Android `gethostbyaddr` 完成。数字格式、作用域和服务名交给 musl |
 | `node:dns.resolve*`、独立 Resolver、Bun DNS 的 c-ares 路径 | 保留 c-ares 的查询、解析器和计时逻辑；将默认 DNS socket 接到 Android `resnsend` 原始查询协议 |
 | `Resolver.setServers`、`dns.setServers` 显式服务器 | 保留调用方选择的服务器和原始 IP 传输，不强制改为系统 DNS |
 | Bun / Node Worker | 在同一进程的原生层生效，包括显式空环境的 Worker，无须替换 Worker 构造器 |
+
+1.8.1 在反查时按 [Android 解析服务协议](https://android.googlesource.com/platform/packages/modules/DnsResolver/+/f8111fcc/DnsProxyListener.cpp)
+读取规范主机名。要求主机名时，查不到名称会返回错误。允许数字回退时使用本地地址格式化。
+仅查询服务名或指定 `NI_NUMERICHOST` 时无需向 Android 发送反查请求。
 
 c-ares 读取 `/etc/resolv.conf` 时得到进程内合成配置，其地址 `127.0.0.53:53` 是内部标记。
 只对该目的地的连接替换为 Unix socketpair；没有进程在这个 IP/端口监听，也不向它发送网络
@@ -36,7 +42,10 @@ DNS 库。这说明相应职责必须被接替，并不能证明外部包装器�
 
 ## 验证与更新
 
-安装/升级候选版必须通过以下本机检查后才能替换工作版本：
+AOT 版本的安装验收用真实 Claude CLI 检查系统解析协议、失败处理、HTTPS、SNI、
+证书主机名校验、前后台进程和工具。AOT 忽略 JavaScript 预加载，因此下列需要预加载的
+DNS、Worker、WSS 和子进程探针在独立的 Bun 兼容库测试程序上补测。各版本实际验收范围见
+[设备验证](device-validation.md)。
 
 - 12 类记录（A、AAAA、ANY、CAA、CNAME、MX、NAPTR、NS、PTR、SOA、SRV、TXT），每类
   5 种 API 入口；命名 ESM 导入、TTL、反向解析、Bun DNS、4 种 Worker 情况。
@@ -46,10 +55,10 @@ DNS 库。这说明相应职责必须被接替，并不能证明外部包装器�
 - 真实 CLI 的前台、直接自启动、旧兼容入口和后台 daemon 工具链，包括 Bash、文件工具、Hook 和 MCP。
 - 真实 musl 子进程在父进程退出后仍可完成 HTTP 请求和 TXT 查询。
 
-上述测试用本地模拟 DNS/API；另在本机真实 Android DNS 服务上验证了地址与 TXT 查询。
-实际验收报告保存在安装版本的 `acceptance.json`、`dns.json`、`network.json` 和各工具报告中。
-不同 Bun 版本的 TXT 分块和无记录错误可能有差异；测试使用同一二进制的显式 UDP DNS 作为
-对照，确认兼容层保留该二进制本来的行为，不把 Node 文档中的行为硬写成补丁。
+上述测试使用本地模拟 DNS/API。1.8.1 另在真实 Android 服务上验证了 IPv4 和 IPv6 回环地址反查。
+安装报告保存在版本目录的 `acceptance.json`、`network.json` 和各工具报告中。
+独立测试通过同一 Bun 程序指定本地 UDP 服务器，对照 TXT 分块、无记录错误和 CAA、MX、SRV
+返回字段。Bun 1.5 为后三者附带记录类型，检查时同时核对原生结果与模拟服务器给出的值。
 
 2026-10-11 对同一官方 2.1.296 ELF 的局部反汇编还确认：导出的 `uv_getaddrinfo`、
 `uv_freeaddrinfo`、`uv_spawn` 会把各自固定名称交给共享的“不支持此 uv 函数”处理器。
