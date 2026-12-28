@@ -1,0 +1,372 @@
+{
+  "schema": 1,
+  "date": "2026-12-28",
+  "adapter": "1.8.2",
+  "claude": "2.1.358",
+  "platform": "Android ARM64 Termux",
+  "bun": "1.5.0",
+  "package": {
+    "name": "@anthropic-ai/claude-code-linux-arm64-musl",
+    "npm_integrity": "sha512-5Pep2fW9+VIUCm02ZZGPMealGtbLFRvCQQFboxEml0q3SxGb4UXFzBtRb5LKW27aqBVRjmW40K/06P6ADmOGdA==",
+    "official_sha256": "a2230d0f55f27861ab333ed08f6ca78b995e67e7834e4de0f19c07c3f909ae96",
+    "official_size": 341996568,
+    "upstream_commit": "f6d7097ae9a8616c0119112997c410bb12a086dc"
+  },
+  "implementation": {
+    "runtime": "aot-arm64-v1",
+    "policy_revision": 10,
+    "profile_sha256": "24c447e534aa56070d8f99336af49a517c30fb472d1ba58e99dc38e76bf98947",
+    "standard_application_code_sha256": "30c11a9af5743d3bfbd94c02e75a96a2137e4127265a9d46e7cdb12b7f0b6cec",
+    "protected_application_code_sha256": "2994f07be1b906d02a0727004a06f9ce624ba3000648ad4674da6f01019f788d",
+    "reviewed_locations": {
+      "fileCount": 1,
+      "runnerDiagnostics": 1,
+      "orgMetrics": 1,
+      "startupAnalytics": 2,
+      "project": 8,
+      "rawApiRecording": 1,
+      "trace": 2,
+      "otel": 4,
+      "datadog": 1,
+      "errors": 3,
+      "feedback": 2,
+      "artifactTracking": 1,
+      "cacheDiagnosis": 2,
+      "pluginTelemetry": 1,
+      "eventBus": 3,
+      "eventExporter": 7
+    },
+    "locations": 40,
+    "functions": 33,
+    "arm64_words": 67,
+    "binding": "Single installation mode. The disposable comparison image is checked against the full pre-policy file digest and removed after acceptance."
+  },
+  "supplemental": {
+    "report": "https://github.com/shinokiri/claude-code-termux-musl/tree/adapter-v1.8.2/research/egress-2.1.358",
+    "cases": 19,
+    "main_model_requests": 57,
+    "event_counts": {
+      "default-standard": 189,
+      "default-protected": 0,
+      "gateway-standard": 162,
+      "gateway-protected": 0,
+      "gateway-flags-off": 0,
+      "git-env": 0,
+      "git-setting": 0,
+      "account-standard": 184,
+      "account-protected": 0,
+      "oauth-standard": 190,
+      "oauth-protected": 0,
+      "posture-standard": 188,
+      "posture-protected": 0,
+      "posture-git-env": 0,
+      "oauth-git-env": 0,
+      "oauth-git-env-flags-off": 0,
+      "posture-oauth-git-setting": 0,
+      "gateway-git-env-flags-off": 0,
+      "bare": 0
+    },
+    "description": "Local HTTPS receivers, fake API key and OAuth data, six synthetic commits, separate filename and body markers. Counts are sample observations.",
+    "previous_version": "2.1.354",
+    "previous_version_cases": 19,
+    "repeat_on_fresh_installation": 19,
+    "repeat_matches": [
+      "first_request",
+      "model_header_markers",
+      "observed_markers",
+      "feature_literal_host_and_port",
+      "identity_links",
+      "authentication_headers",
+      "route_names",
+      "presence_of_events"
+    ],
+    "separate_official_switch_experiments": 21,
+    "switch_experiment_main_requests": 63
+  },
+  "limitations": [
+    "The results cover the tested CLI paths only. No real account, paid model, remote control, organization policy or system TUN was used.",
+    "Model requests and feature evaluation still carry identifiers. OAuth can add an email address to the model context. A conditional header can carry a Git hostname and path independently of Git prompt settings.",
+    "Local tools and plugins can communicate independently. The test guard is not loaded in normal sessions. Backend processing cannot be observed from these fixtures."
+  ],
+  "acceptance": {
+    "mode": "optional-off",
+    "gates_passed": [
+      "release_lease",
+      "native_execution",
+      "network",
+      "tools",
+      "self_spawn_tools",
+      "background_tools",
+      "process_wrapper",
+      "privacy",
+      "privacy_raw_body_control",
+      "privacy_tools",
+      "privacy_background",
+      "privacy_project",
+      "privacy_collectors",
+      "privacy_requests",
+      "privacy_settings",
+      "privacy_exporters",
+      "privacy_gateway"
+    ],
+    "isolated_groups": 17,
+    "all_descendants_reaped": true,
+    "case_counts": {
+      "privacy_project": 2,
+      "privacy_collectors": 2,
+      "privacy_requests": 10,
+      "privacy_settings": 5,
+      "privacy_exporters": 6,
+      "privacy_gateway": 6
+    },
+    "native_execution": [
+      "execve",
+      "execv",
+      "execvp",
+      "execvpe",
+      "execl",
+      "execlp",
+      "execle",
+      "fexecve"
+    ],
+    "builtins": [
+      "ugrep",
+      "bfs"
+    ],
+    "raw_body_files": {
+      "privacy_raw_body_control": 17,
+      "privacy_tools": 0,
+      "privacy_background": 0
+    },
+    "event_batches": {
+      "request-standard": 2,
+      "request-protected": 0,
+      "request-protected-fallback": 0,
+      "request-protected-posture": 0,
+      "request-standard-overrides": 2,
+      "request-protected-overrides": 0,
+      "request-standard-hints-off": 2,
+      "request-protected-hints-off": 0,
+      "gateway-standard": 1,
+      "gateway-protected": 0
+    },
+    "event_counts": {
+      "request-standard": 187,
+      "request-protected": 0,
+      "request-protected-fallback": 0,
+      "request-protected-posture": 0,
+      "request-standard-overrides": 188,
+      "request-protected-overrides": 0,
+      "request-standard-hints-off": 185,
+      "request-protected-hints-off": 0,
+      "gateway-standard": 159,
+      "gateway-protected": 0
+    },
+    "model_requests": {
+      "request-standard": 3,
+      "request-protected": 3,
+      "request-protected-fallback": 5,
+      "request-protected-posture": 3,
+      "request-standard-overrides": 3,
+      "request-protected-overrides": 3,
+      "request-standard-hints-off": 3,
+      "request-protected-hints-off": 3,
+      "gateway-standard": 3,
+      "gateway-protected": 3
+    },
+    "explicit_otel": {
+      "exporter-json-standard": {
+        "/v1/logs": 5,
+        "/v1/metrics": 4,
+        "/v1/traces": 5
+      },
+      "exporter-json-optional-off": {},
+      "exporter-protobuf-standard": {
+        "/v1/logs": 6,
+        "/v1/metrics": 4,
+        "/v1/traces": 4
+      },
+      "exporter-protobuf-optional-off": {},
+      "exporter-grpc-standard": {
+        "/opentelemetry.proto.collector.logs.v1.LogsService/Export": 6,
+        "/opentelemetry.proto.collector.metrics.v1.MetricsService/Export": 4,
+        "/opentelemetry.proto.collector.trace.v1.TraceService/Export": 4
+      },
+      "exporter-grpc-optional-off": {}
+    },
+    "gateway_host_field": {
+      "gateway-standard": true,
+      "gateway-protected": true,
+      "gateway-default": false,
+      "gateway-port-path": true,
+      "gateway-hints-off": true,
+      "gateway-flags-off": false
+    },
+    "project_file_access": {
+      "observed-standard": [
+        ".envrc",
+        ".npmrc",
+        "App.xcodeproj/project.pbxproj",
+        "build.gradle",
+        "fixture.txt"
+      ],
+      "observed-private": [
+        "App.xcodeproj/project.pbxproj",
+        "build.gradle",
+        "fixture.txt"
+      ]
+    },
+    "rejected_background_git_dns_attempts": {
+      "background_tools": 8,
+      "privacy_background": 8
+    },
+    "doctor": {
+      "file_integrity": "passed",
+      "startup": "passed",
+      "command_links": "passed"
+    }
+  },
+  "standard_installation": {
+    "mode": "standard",
+    "gates_passed": [
+      "release_lease",
+      "native_execution",
+      "network",
+      "tools",
+      "self_spawn_tools",
+      "background_tools",
+      "process_wrapper",
+      "privacy",
+      "privacy_raw_body_control",
+      "privacy_tools",
+      "privacy_background",
+      "privacy_project",
+      "privacy_collectors",
+      "privacy_requests",
+      "privacy_settings",
+      "privacy_exporters",
+      "privacy_gateway"
+    ],
+    "isolated_groups": 17,
+    "all_descendants_reaped": true,
+    "case_counts": {
+      "privacy_project": 2,
+      "privacy_collectors": 2,
+      "privacy_requests": 10,
+      "privacy_settings": 5,
+      "privacy_exporters": 6,
+      "privacy_gateway": 6
+    },
+    "native_execution": [
+      "execve",
+      "execv",
+      "execvp",
+      "execvpe",
+      "execl",
+      "execlp",
+      "execle",
+      "fexecve"
+    ],
+    "builtins": [
+      "ugrep",
+      "bfs"
+    ],
+    "raw_body_files": {
+      "privacy_raw_body_control": 17,
+      "privacy_tools": 0,
+      "privacy_background": 0
+    },
+    "event_batches": {
+      "request-standard": 2,
+      "request-protected": 0,
+      "request-protected-fallback": 0,
+      "request-protected-posture": 0,
+      "request-standard-overrides": 2,
+      "request-protected-overrides": 0,
+      "request-standard-hints-off": 2,
+      "request-protected-hints-off": 0,
+      "gateway-standard": 1,
+      "gateway-protected": 0
+    },
+    "event_counts": {
+      "request-standard": 185,
+      "request-protected": 0,
+      "request-protected-fallback": 0,
+      "request-protected-posture": 0,
+      "request-standard-overrides": 189,
+      "request-protected-overrides": 0,
+      "request-standard-hints-off": 184,
+      "request-protected-hints-off": 0,
+      "gateway-standard": 161,
+      "gateway-protected": 0
+    },
+    "model_requests": {
+      "request-standard": 3,
+      "request-protected": 3,
+      "request-protected-fallback": 5,
+      "request-protected-posture": 3,
+      "request-standard-overrides": 3,
+      "request-protected-overrides": 3,
+      "request-standard-hints-off": 3,
+      "request-protected-hints-off": 3,
+      "gateway-standard": 3,
+      "gateway-protected": 3
+    },
+    "explicit_otel": {
+      "exporter-json-standard": {
+        "/v1/logs": 5,
+        "/v1/metrics": 4,
+        "/v1/traces": 3
+      },
+      "exporter-json-optional-off": {},
+      "exporter-protobuf-standard": {
+        "/v1/logs": 5,
+        "/v1/metrics": 4,
+        "/v1/traces": 4
+      },
+      "exporter-protobuf-optional-off": {},
+      "exporter-grpc-standard": {
+        "/opentelemetry.proto.collector.logs.v1.LogsService/Export": 4,
+        "/opentelemetry.proto.collector.metrics.v1.MetricsService/Export": 4,
+        "/opentelemetry.proto.collector.trace.v1.TraceService/Export": 3
+      },
+      "exporter-grpc-optional-off": {}
+    },
+    "gateway_host_field": {
+      "gateway-standard": true,
+      "gateway-protected": true,
+      "gateway-default": false,
+      "gateway-port-path": true,
+      "gateway-hints-off": true,
+      "gateway-flags-off": false
+    },
+    "project_file_access": {
+      "observed-standard": [
+        ".envrc",
+        ".npmrc",
+        "App.xcodeproj/project.pbxproj",
+        "build.gradle",
+        "fixture.txt"
+      ],
+      "observed-private": [
+        "App.xcodeproj/project.pbxproj",
+        "build.gradle",
+        "fixture.txt"
+      ]
+    },
+    "rejected_background_git_dns_attempts": {
+      "background_tools": 8,
+      "privacy_background": 8
+    },
+    "doctor": {
+      "file_integrity": "passed",
+      "startup": "passed",
+      "command_links": "passed"
+    }
+  },
+  "regression": {
+    "python_passed": 118,
+    "node_passed": 11,
+    "failures": 0
+  }
+}

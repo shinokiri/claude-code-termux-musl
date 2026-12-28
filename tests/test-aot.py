@@ -4,6 +4,7 @@ import copy
 import hashlib
 import json
 import os
+from itertools import permutations
 from pathlib import Path
 import stat
 import sys
@@ -31,7 +32,9 @@ class AotTests(unittest.TestCase):
         self.assertIsNone(aot.profile_for("99.0.0"))
         self.assertIsNone(aot.profile_for("../2.1.354"))
         profiles = privacy.profiles(REPO)
-        for version, count in (("2.1.346", 38), ("2.1.354", 40)):
+        expected = {"2.1.346": 38, "2.1.354": 40, "2.1.358": 40}
+        self.assertEqual(set(expected), set(aot.IMAGES))
+        for version, count in expected.items():
             with self.subTest(version=version):
                 profile = aot.profile_for(version)
                 self.assertEqual(profiles[version], profile)
@@ -47,7 +50,7 @@ class AotTests(unittest.TestCase):
         (self.data / "runtime").mkdir()
         (self.data / "runtime/claude").touch()
         selected = self.data / "libexec/privacy-profile.json"
-        for version, other in (("2.1.346", "2.1.354"), ("2.1.354", "2.1.346")):
+        for version, other in permutations(aot.IMAGES, 2):
             with self.subTest(version=version):
                 profile = aot.profile_for(version)
                 selected.write_text(json.dumps(profile))
@@ -70,7 +73,21 @@ class AotTests(unittest.TestCase):
         exits = {30506: (216, 224), 30314: (148, 456), 31225: (624, 1248),
                  503244: (76, 416), 503326: (52, 96), 31220: (40, 1488),
                  31221: (32, 384)}  # shared product analytics and health metrics
-        sites = self.profile["sites"]["eventExporter"]
+        self.check_exporter_exits(self.profile, exits)
+
+    def test_358_exporters_take_the_reviewed_exit_paths(self):
+        # In this build the function reference is its byte offset in the
+        # application image. Check both the call position and destination.
+        exits = {3609632: (216, 224), 4589508: (148, 456), 3678932: (624, 1248),
+                 4600456: (76, 416), 11802300: (52, 96), 57457220: (40, 1488),
+                 57459236: (32, 384)}
+        profile = aot.profile_for("2.1.358")
+        for site in profile["sites"]["eventExporter"]:
+            self.assertEqual(site["offset"] - site["function"], exits[site["function"]][0])
+        self.check_exporter_exits(profile, exits)
+
+    def check_exporter_exits(self, profile, exits):
+        sites = profile["sites"]["eventExporter"]
         self.assertCountEqual((s["function"] for s in sites), exits)
         for site in sites:
             start, destination = exits[site["function"]]
@@ -83,8 +100,14 @@ class AotTests(unittest.TestCase):
     def test_354_project_keeps_result_initialization(self):
         # The suspended project probe needs defined temporaries and the
         # original result initialization before the two platform fields.
-        base = 35937048
-        edits = {s["offset"] - base: bytes.fromhex(s["after"]) for s in self.profile["sites"]["project"]}
+        self.check_project(self.profile, 35937048)
+
+    def test_358_project_keeps_result_initialization(self):
+        self.check_project(aot.profile_for("2.1.358"), 35947304)
+
+    def check_project(self, profile, base):
+        edits = {s["offset"] - base: bytes.fromhex(s["after"]) for s in profile["sites"]["project"]}
+        self.assertEqual(set(edits), {248, 344, 376, 700, 1320, 1412, 1524, 1716})
         self.assertEqual(len(edits[248]), 16)
         self.assertEqual(len(edits[700]), 40)
         self.assertFalse(any(pos < 1320 and pos + len(edit) > 1224 for pos, edit in edits.items()))
@@ -94,10 +117,23 @@ class AotTests(unittest.TestCase):
             self.assertEqual(branch >> 26, 0b000101)
             self.assertEqual(last + 4 * (branch & 0x03ffffff), destination)
 
+    def test_358_reviewed_locations_and_changes(self):
+        profile = aot.profile_for("2.1.358")
+        sites = [s for group in profile["sites"].values() for s in group]
+        self.assertEqual(len({s["function"] for s in sites}), 33)
+        self.assertEqual(sum(len(bytes.fromhex(s["before"])) // 4 for s in sites), 67)
+        for site in sites:
+            self.assertEqual(site["function"] % 4, 0)
+            self.assertLessEqual(site["function"], site["offset"])
+        # The same reviewed control instructions apply to separate layouts.
+        for group, entries in profile["sites"].items():
+            self.assertEqual([s["after"] for s in entries],
+                             [s["after"] for s in self.profile["sites"][group]])
+
     def test_replaced_profile_file_is_rejected_before_loading(self):
         directory = self.data / "privacy-profiles"
         directory.mkdir()
-        for version, other in (("2.1.346", "2.1.354"), ("2.1.354", "2.1.346")):
+        for version, other in permutations(aot.IMAGES, 2):
             (directory / (version + ".json")).write_bytes(
                 (REPO / "libexec/privacy-profiles" / (other + ".json")).read_bytes())
             with self.subTest(version=version), mock.patch.object(aot, "__file__", str(self.data / "termux_aot.py")):

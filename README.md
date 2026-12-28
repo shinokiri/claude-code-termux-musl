@@ -4,18 +4,18 @@
 的设备适配分支，基线为 `efd767cacdfdfccbfc94bc5b5628149f0d44a4d3`。
 使用 Anthropic 官方 `linux-arm64-musl` 二进制，在 Termux 中直接执行，无需 PRoot 或 glibc。
 
-**适配器 1.8.1 默认使用进程内执行与 Android DNS 兼容层。** ELF 自动加载兼容库，
+**适配器 1.8.2 默认使用进程内执行与 Android DNS 兼容层。** ELF 自动加载兼容库，
 Claude 自启动和 Termux 工具之间的运行库切换由原生层完成。日常运行无需 Shell/进程包装器、
 本地 HTTP 代理或 JavaScript API 补丁。详见[执行架构与边界](docs/native-execution.md)。
 
-**1.8.1 支持 [Claude Code 2.1.354](https://github.com/anthropics/claude-code/releases/tag/v2.1.354) / Bun 1.5.0。**
-已有 2.1.346 用户可直接执行 `claude update`。两个版本使用预编译应用代码（AOT），
+**1.8.2 支持 [Claude Code 2.1.358](https://github.com/anthropics/claude-code/releases/tag/v2.1.358) / Bun 1.5.0。**
+已有 2.1.346 和 2.1.354 用户可直接执行 `claude update`。这三个版本使用预编译应用代码（AOT），
 不加载旧版 JavaScript 预加载脚本。安装器分别校验官方 ARM64 musl 包和对应的隐私档案，
 按选定模式在本机准备一份程序。验收期间从候选程序生成临时对照，退出验收时随即清理。
-[2.1.354 验证记录](docs/audits/2.1.354-privacy-update.json)说明了本次改动、实测范围和限制。
+[2.1.358 验证记录](docs/audits/2.1.358-privacy-update.json)说明了本次改动、实测范围和限制。
 
 已有安装沿用原来的偏好。新安装默认使用 `standard`，如需关闭已确认的可选上报，
-请在安装时使用 `./install.sh --privacy optional-off`。**2.1.346 和 2.1.354 的模式随安装确定**。
+请在安装时使用 `./install.sh --privacy optional-off`。**2.1.346、2.1.354 和 2.1.358 的模式随安装确定**。
 `claude-termux-manage privacy` 可以查看状态。若确实需要改变模式，需重装所选版本并重新验收。
 环境变量和管理命令无法让同一份程序临时采用相反模式。
 
@@ -25,13 +25,17 @@ Claude 自启动和 Termux 工具之间的运行库切换由原生层完成。�
 及[工具耗时的取舍](docs/tool-timing.md)。旧版实现见[2.1.335 复核记录](docs/audits/2.1.335-privacy-update.json)
 和[2.1.330 复核记录](docs/audits/2.1.330-privacy-update.json)。
 
+**关闭可选上报后，模型请求仍可能包含敏感信息。** 在 2.1.358 的模拟登录和真实 CLI 测试中，
+首条请求包含工作目录、Git 状态、最近五条提交标题和测试账号邮箱。功能查询还可能携带
+自定义网关的主机名和端口。详见[请求字段和隐私开关实测](docs/cli-privacy-2.1.358.md)。
+
 此前 OTel 双路径与独立功能开关对照见[2.1.321 记录](docs/audits/2.1.321-privacy-update.json)；
 此前 OTel 属性复核见[2.1.317 记录](docs/audits/2.1.317-privacy-update.json)；第一方 `Bun.FetchSession`
 发送路径与明确事件对照见[2.1.316 复核](docs/audits/2.1.316-privacy-update.json)；OTel 事件控制
 见[2.1.310 复核记录](docs/audits/2.1.310-privacy-update.json)。此前 1.7.7 的配置重载修复
 及被拒绝的 1.7.6 候选经过，见[配置重载复核](docs/audits/2.1.303-settings-reload.json)。
 
-**Claude Code 2.1.354 的设备验收范围见[设备验证](docs/device-validation.md)。**
+**Claude Code 2.1.358 的设备验收范围见[设备验证](docs/device-validation.md)。**
 测试使用本地模拟 API 驱动真实 CLI，覆盖 Bash、Read、Write、Edit、Grep、Glob、脚本 Hook
 和 stdio MCP。真实账号登录、付费模型服务和长时间任务仍待验证。
 
@@ -66,7 +70,7 @@ claude
 可以直接使用以上命令，无须再修改 PATH。否则用绝对路径 `~/.local/bin/claude`，或将该目录
 加入 PATH；也可以安装时通过 `--bin-dir` 选择已有 PATH 目录。
 
-默认安装官方 `latest`；也可用 `--channel stable` 或 `--version 2.1.354` 指定首次安装版本。
+默认安装官方 `latest`；也可用 `--channel stable` 或 `--version 2.1.358` 指定首次安装版本。
 
 **安装完成后可以删除本地源码检出目录。** 日常启动、检查、更新 Claude 及适配代码和回退均使用
 独立安装中的文件。运行文件包含安装位置的绝对路径，不能直接移动；更换位置时应重新安装。
@@ -88,7 +92,7 @@ claude
 启动时显式设置的 `CLAUDE_CONFIG_DIR` 优先。切换版本不会回退或删除配置和凭据。普通运行保留
 用户的 HOME，因此可以使用已有的 Termux 项目和工具链。不要公开配置目录。
 
-2.1.354 的单个可执行文件约 326 MiB。更新时还要存放下载包、临时对照和测试文件。
+2.1.358 的单个可执行文件约 326 MiB。更新时还要存放下载包、临时对照和测试文件。
 本版要求至少 800 MiB 可用空间，建议预留 1 GiB。候选程序准备完成后清理已解包的 Claude 下载包。**1.7.5 起只保留当前版和正在使用的旧版，不专门保留回退副本。**
 `previous` 指针不再阻止清理；对应的旧版被删除时同时移除指针。Claude、后台任务、工具和
 管理命令通过进程租约保护使用中的文件。安装事务结束并释放管理器租约后，由当前管理器
@@ -121,7 +125,7 @@ claude update
 claude update --check                          # 只查询，不安装
 claude update --channel stable                 # 改为跟随官方 stable
 claude update --channel latest                 # 改回 latest
-claude update --version 2.1.354                 # 明确指定并固定 Claude 版本
+claude update --version 2.1.358                 # 明确指定并固定 Claude 版本
 claude-termux-manage updates                   # 查看设置和最近更新结果
 claude-termux-manage auto-update off            # 关闭后台更新
 claude-termux-manage auto-update on             # 开启；下次交互启动生效
@@ -273,7 +277,7 @@ CLAUDE_TERMUX_DNS_MODE=http-proxy claude
 
 - [Anthropic 官方 npm 包](https://www.npmjs.com/package/@anthropic-ai/claude-code-linux-arm64-musl)
   由安装器下载，验证 registry 提供的 SHA-512 integrity；仓库不分发 Claude Code 程序。
-  适配器修改 ELF 解释器和动态依赖元数据。2.1.354 的 `optional-off` 还在本机修改应用代码中
+  适配器修改 ELF 解释器和动态依赖元数据。2.1.358 的 `optional-off` 还在本机修改应用代码中
   40 处与可选采集和上报有关的位置。标准模式保留原始应用代码，两个模式均校验应用代码摘要。
 - [Termux exec](https://github.com/termux/termux-exec-package) 继续用于 Bionic 工具的平台执行支持。
   [官方进程包装文档](https://code.claude.com/docs/en/corporate-launcher)描述保留的旧版兼容接口。

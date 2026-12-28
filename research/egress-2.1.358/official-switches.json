@@ -1,0 +1,448 @@
+{
+  "schema": 1,
+  "claude": "2.1.358",
+  "platform": "Android ARM64 Termux",
+  "date": "2026-12-28",
+  "scope": "Separate local measurements with synthetic account data and one variable set per run. All default installer gates are unchanged. Counts depend on timing.",
+  "guard": {
+    "ready": true,
+    "all_descendants_reaped": true,
+    "denied_network": [],
+    "denied": [
+      {
+        "syscall": 203,
+        "reason": "system-dns-service",
+        "count": 42
+      }
+    ],
+    "source_sha256": "10d9b98c17e6bdeeaff4e4658769578a8ee5315f6a644df64e6399e0701cdded"
+  },
+  "prior_run_matching_cases": 17,
+  "compared": [
+    "first_request",
+    "presence_of_events",
+    "presence_of_features",
+    "route_names"
+  ],
+  "cases": {
+    "oauth standard control": {
+      "model_requests": 3,
+      "events": 186,
+      "event_batches": 2,
+      "feature_queries": 1,
+      "gateway_host_and_port": false,
+      "first_body_account_email_marker": true,
+      "first_body_git_name_marker": true,
+      "first_body_identity_nonempty": [
+        "account_uuid",
+        "device_id",
+        "session_id"
+      ],
+      "routes": [
+        "GET api.anthropic.com/api/claude_cli/bootstrap",
+        "GET api.anthropic.com/api/claude_code/policy_limits",
+        "GET api.anthropic.com/api/claude_code/settings",
+        "POST api.anthropic.com/api/eval/{sdk-key}",
+        "POST api.anthropic.com/api/event_logging/v2/batch",
+        "POST api.anthropic.com/v1/messages"
+      ]
+    },
+    "oauth standard DISABLE_TELEMETRY=1": {
+      "model_requests": 3,
+      "events": 0,
+      "event_batches": 0,
+      "feature_queries": 0,
+      "gateway_host_and_port": false,
+      "first_body_account_email_marker": true,
+      "first_body_git_name_marker": true,
+      "first_body_identity_nonempty": [
+        "account_uuid",
+        "device_id",
+        "session_id"
+      ],
+      "routes": [
+        "GET api.anthropic.com/api/claude_cli/bootstrap",
+        "GET api.anthropic.com/api/claude_code/policy_limits",
+        "GET api.anthropic.com/api/claude_code/settings",
+        "POST api.anthropic.com/v1/messages"
+      ]
+    },
+    "oauth standard DISABLE_TELEMETRY=0": {
+      "model_requests": 3,
+      "events": 0,
+      "event_batches": 0,
+      "feature_queries": 0,
+      "gateway_host_and_port": false,
+      "first_body_account_email_marker": true,
+      "first_body_git_name_marker": true,
+      "first_body_identity_nonempty": [
+        "account_uuid",
+        "device_id",
+        "session_id"
+      ],
+      "routes": [
+        "GET api.anthropic.com/api/claude_cli/bootstrap",
+        "GET api.anthropic.com/api/claude_code/policy_limits",
+        "GET api.anthropic.com/api/claude_code/settings",
+        "POST api.anthropic.com/v1/messages"
+      ]
+    },
+    "oauth standard DO_NOT_TRACK=1": {
+      "model_requests": 3,
+      "events": 0,
+      "event_batches": 0,
+      "feature_queries": 0,
+      "gateway_host_and_port": false,
+      "first_body_account_email_marker": true,
+      "first_body_git_name_marker": true,
+      "first_body_identity_nonempty": [
+        "account_uuid",
+        "device_id",
+        "session_id"
+      ],
+      "routes": [
+        "GET api.anthropic.com/api/claude_cli/bootstrap",
+        "GET api.anthropic.com/api/claude_code/policy_limits",
+        "GET api.anthropic.com/api/claude_code/settings",
+        "POST api.anthropic.com/v1/messages"
+      ]
+    },
+    "oauth standard DO_NOT_TRACK=0": {
+      "model_requests": 3,
+      "events": 186,
+      "event_batches": 2,
+      "feature_queries": 1,
+      "gateway_host_and_port": false,
+      "first_body_account_email_marker": true,
+      "first_body_git_name_marker": true,
+      "first_body_identity_nonempty": [
+        "account_uuid",
+        "device_id",
+        "session_id"
+      ],
+      "routes": [
+        "GET api.anthropic.com/api/claude_cli/bootstrap",
+        "GET api.anthropic.com/api/claude_code/policy_limits",
+        "GET api.anthropic.com/api/claude_code/settings",
+        "POST api.anthropic.com/api/eval/{sdk-key}",
+        "POST api.anthropic.com/api/event_logging/v2/batch",
+        "POST api.anthropic.com/v1/messages"
+      ]
+    },
+    "oauth standard DISABLE_GROWTHBOOK=1": {
+      "model_requests": 3,
+      "events": 188,
+      "event_batches": 2,
+      "feature_queries": 0,
+      "gateway_host_and_port": false,
+      "first_body_account_email_marker": true,
+      "first_body_git_name_marker": true,
+      "first_body_identity_nonempty": [
+        "account_uuid",
+        "device_id",
+        "session_id"
+      ],
+      "routes": [
+        "GET api.anthropic.com/api/claude_cli/bootstrap",
+        "GET api.anthropic.com/api/claude_code/policy_limits",
+        "GET api.anthropic.com/api/claude_code/settings",
+        "POST api.anthropic.com/api/event_logging/v2/batch",
+        "POST api.anthropic.com/v1/messages"
+      ]
+    },
+    "oauth standard DISABLE_GROWTHBOOK=0": {
+      "model_requests": 3,
+      "events": 189,
+      "event_batches": 2,
+      "feature_queries": 1,
+      "gateway_host_and_port": false,
+      "first_body_account_email_marker": true,
+      "first_body_git_name_marker": true,
+      "first_body_identity_nonempty": [
+        "account_uuid",
+        "device_id",
+        "session_id"
+      ],
+      "routes": [
+        "GET api.anthropic.com/api/claude_cli/bootstrap",
+        "GET api.anthropic.com/api/claude_code/policy_limits",
+        "GET api.anthropic.com/api/claude_code/settings",
+        "POST api.anthropic.com/api/eval/{sdk-key}",
+        "POST api.anthropic.com/api/event_logging/v2/batch",
+        "POST api.anthropic.com/v1/messages"
+      ]
+    },
+    "oauth standard CLAUDE_CODE_DISABLE_FEATURE_FLAGS=1": {
+      "model_requests": 3,
+      "events": 189,
+      "event_batches": 2,
+      "feature_queries": 0,
+      "gateway_host_and_port": false,
+      "first_body_account_email_marker": true,
+      "first_body_git_name_marker": true,
+      "first_body_identity_nonempty": [
+        "account_uuid",
+        "device_id",
+        "session_id"
+      ],
+      "routes": [
+        "GET api.anthropic.com/api/claude_cli/bootstrap",
+        "GET api.anthropic.com/api/claude_code/policy_limits",
+        "GET api.anthropic.com/api/claude_code/settings",
+        "POST api.anthropic.com/api/event_logging/v2/batch",
+        "POST api.anthropic.com/v1/messages"
+      ]
+    },
+    "oauth standard CLAUDE_CODE_DISABLE_FEATURE_FLAGS=0": {
+      "model_requests": 3,
+      "events": 189,
+      "event_batches": 2,
+      "feature_queries": 1,
+      "gateway_host_and_port": false,
+      "first_body_account_email_marker": true,
+      "first_body_git_name_marker": true,
+      "first_body_identity_nonempty": [
+        "account_uuid",
+        "device_id",
+        "session_id"
+      ],
+      "routes": [
+        "GET api.anthropic.com/api/claude_cli/bootstrap",
+        "GET api.anthropic.com/api/claude_code/policy_limits",
+        "GET api.anthropic.com/api/claude_code/settings",
+        "POST api.anthropic.com/api/eval/{sdk-key}",
+        "POST api.anthropic.com/api/event_logging/v2/batch",
+        "POST api.anthropic.com/v1/messages"
+      ]
+    },
+    "oauth standard CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1": {
+      "model_requests": 3,
+      "events": 0,
+      "event_batches": 0,
+      "feature_queries": 0,
+      "gateway_host_and_port": false,
+      "first_body_account_email_marker": true,
+      "first_body_git_name_marker": true,
+      "first_body_identity_nonempty": [
+        "account_uuid",
+        "device_id",
+        "session_id"
+      ],
+      "routes": [
+        "GET api.anthropic.com/api/claude_code/policy_limits",
+        "GET api.anthropic.com/api/claude_code/settings",
+        "POST api.anthropic.com/v1/messages"
+      ]
+    },
+    "oauth standard CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=0": {
+      "model_requests": 3,
+      "events": 0,
+      "event_batches": 0,
+      "feature_queries": 0,
+      "gateway_host_and_port": false,
+      "first_body_account_email_marker": true,
+      "first_body_git_name_marker": true,
+      "first_body_identity_nonempty": [
+        "account_uuid",
+        "device_id",
+        "session_id"
+      ],
+      "routes": [
+        "GET api.anthropic.com/api/claude_code/policy_limits",
+        "GET api.anthropic.com/api/claude_code/settings",
+        "POST api.anthropic.com/v1/messages"
+      ]
+    },
+    "oauth optional-off control": {
+      "model_requests": 3,
+      "events": 0,
+      "event_batches": 0,
+      "feature_queries": 1,
+      "gateway_host_and_port": false,
+      "first_body_account_email_marker": true,
+      "first_body_git_name_marker": true,
+      "first_body_identity_nonempty": [
+        "account_uuid",
+        "device_id",
+        "session_id"
+      ],
+      "routes": [
+        "GET api.anthropic.com/api/claude_cli/bootstrap",
+        "GET api.anthropic.com/api/claude_code/policy_limits",
+        "GET api.anthropic.com/api/claude_code/settings",
+        "POST api.anthropic.com/api/eval/{sdk-key}",
+        "POST api.anthropic.com/v1/messages"
+      ]
+    },
+    "oauth optional-off DISABLE_TELEMETRY=1": {
+      "model_requests": 3,
+      "events": 0,
+      "event_batches": 0,
+      "feature_queries": 0,
+      "gateway_host_and_port": false,
+      "first_body_account_email_marker": true,
+      "first_body_git_name_marker": true,
+      "first_body_identity_nonempty": [
+        "account_uuid",
+        "device_id",
+        "session_id"
+      ],
+      "routes": [
+        "GET api.anthropic.com/api/claude_cli/bootstrap",
+        "GET api.anthropic.com/api/claude_code/policy_limits",
+        "GET api.anthropic.com/api/claude_code/settings",
+        "POST api.anthropic.com/v1/messages"
+      ]
+    },
+    "oauth optional-off DO_NOT_TRACK=1": {
+      "model_requests": 3,
+      "events": 0,
+      "event_batches": 0,
+      "feature_queries": 0,
+      "gateway_host_and_port": false,
+      "first_body_account_email_marker": true,
+      "first_body_git_name_marker": true,
+      "first_body_identity_nonempty": [
+        "account_uuid",
+        "device_id",
+        "session_id"
+      ],
+      "routes": [
+        "GET api.anthropic.com/api/claude_cli/bootstrap",
+        "GET api.anthropic.com/api/claude_code/policy_limits",
+        "GET api.anthropic.com/api/claude_code/settings",
+        "POST api.anthropic.com/v1/messages"
+      ]
+    },
+    "oauth optional-off DISABLE_GROWTHBOOK=1": {
+      "model_requests": 3,
+      "events": 0,
+      "event_batches": 0,
+      "feature_queries": 0,
+      "gateway_host_and_port": false,
+      "first_body_account_email_marker": true,
+      "first_body_git_name_marker": true,
+      "first_body_identity_nonempty": [
+        "account_uuid",
+        "device_id",
+        "session_id"
+      ],
+      "routes": [
+        "GET api.anthropic.com/api/claude_cli/bootstrap",
+        "GET api.anthropic.com/api/claude_code/policy_limits",
+        "GET api.anthropic.com/api/claude_code/settings",
+        "POST api.anthropic.com/v1/messages"
+      ]
+    },
+    "oauth optional-off CLAUDE_CODE_DISABLE_FEATURE_FLAGS=1": {
+      "model_requests": 3,
+      "events": 0,
+      "event_batches": 0,
+      "feature_queries": 0,
+      "gateway_host_and_port": false,
+      "first_body_account_email_marker": true,
+      "first_body_git_name_marker": true,
+      "first_body_identity_nonempty": [
+        "account_uuid",
+        "device_id",
+        "session_id"
+      ],
+      "routes": [
+        "GET api.anthropic.com/api/claude_cli/bootstrap",
+        "GET api.anthropic.com/api/claude_code/policy_limits",
+        "GET api.anthropic.com/api/claude_code/settings",
+        "POST api.anthropic.com/v1/messages"
+      ]
+    },
+    "oauth optional-off CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1": {
+      "model_requests": 3,
+      "events": 0,
+      "event_batches": 0,
+      "feature_queries": 0,
+      "gateway_host_and_port": false,
+      "first_body_account_email_marker": true,
+      "first_body_git_name_marker": true,
+      "first_body_identity_nonempty": [
+        "account_uuid",
+        "device_id",
+        "session_id"
+      ],
+      "routes": [
+        "GET api.anthropic.com/api/claude_code/policy_limits",
+        "GET api.anthropic.com/api/claude_code/settings",
+        "POST api.anthropic.com/v1/messages"
+      ]
+    },
+    "gateway standard control": {
+      "model_requests": 3,
+      "events": 166,
+      "event_batches": 1,
+      "feature_queries": 1,
+      "gateway_host_and_port": true,
+      "first_body_account_email_marker": false,
+      "first_body_git_name_marker": true,
+      "first_body_identity_nonempty": [
+        "cc_entrypoint",
+        "device_id",
+        "session_id"
+      ],
+      "routes": [
+        "POST api.anthropic.com/api/eval/{sdk-key}",
+        "POST api.anthropic.com/api/event_logging/v2/batch",
+        "POST model.fixture.invalid:8443/fixture-private-prefix/v1/messages"
+      ]
+    },
+    "gateway standard DISABLE_TELEMETRY=1": {
+      "model_requests": 3,
+      "events": 0,
+      "event_batches": 0,
+      "feature_queries": 0,
+      "gateway_host_and_port": false,
+      "first_body_account_email_marker": false,
+      "first_body_git_name_marker": true,
+      "first_body_identity_nonempty": [
+        "cc_entrypoint",
+        "device_id",
+        "session_id"
+      ],
+      "routes": [
+        "POST model.fixture.invalid:8443/fixture-private-prefix/v1/messages"
+      ]
+    },
+    "gateway standard CLAUDE_CODE_DISABLE_FEATURE_FLAGS=1": {
+      "model_requests": 3,
+      "events": 165,
+      "event_batches": 1,
+      "feature_queries": 0,
+      "gateway_host_and_port": false,
+      "first_body_account_email_marker": false,
+      "first_body_git_name_marker": true,
+      "first_body_identity_nonempty": [
+        "cc_entrypoint",
+        "device_id",
+        "session_id"
+      ],
+      "routes": [
+        "POST api.anthropic.com/api/event_logging/v2/batch",
+        "POST model.fixture.invalid:8443/fixture-private-prefix/v1/messages"
+      ]
+    },
+    "gateway standard CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1": {
+      "model_requests": 3,
+      "events": 0,
+      "event_batches": 0,
+      "feature_queries": 0,
+      "gateway_host_and_port": false,
+      "first_body_account_email_marker": false,
+      "first_body_git_name_marker": true,
+      "first_body_identity_nonempty": [
+        "cc_entrypoint",
+        "device_id",
+        "session_id"
+      ],
+      "routes": [
+        "POST model.fixture.invalid:8443/fixture-private-prefix/v1/messages"
+      ]
+    }
+  }
+}

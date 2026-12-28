@@ -1,0 +1,1509 @@
+{
+  "schema": 1,
+  "date": "2026-12-28",
+  "platform": "Termux, Android ARM64, linux-arm64-musl",
+  "scope": "Local HTTPS and synthetic markers only. Sample counts vary. Route labels omit query strings and replace the evaluation SDK key.",
+  "runs": {
+    "2.1.358": {
+      "original_sha256": "a2230d0f55f27861ab333ed08f6ca78b995e67e7834e4de0f19c07c3f909ae96",
+      "profile_sha256": "24c447e534aa56070d8f99336af49a517c30fb472d1ba58e99dc38e76bf98947",
+      "all_cases_passed": true,
+      "main_requests": 57,
+      "guard": {
+        "ready": true,
+        "all_descendants_reaped": true,
+        "denied_network": [],
+        "denied": [
+          {
+            "syscall": 203,
+            "reason": "system-dns-service",
+            "count": 38
+          }
+        ],
+        "source_sha256": "10d9b98c17e6bdeeaff4e4658769578a8ee5315f6a644df64e6399e0701cdded"
+      }
+    },
+    "2.1.354": {
+      "original_sha256": "d2d5cae70e2ccbcf85a6fa04b40b302c92d4aa22b26926f2162a3ddf9a72bc93",
+      "profile_sha256": "62cb2f1d98b3e4528feeac22686f99dae5d2de66e6d1878984c3666dd536abba",
+      "all_cases_passed": true,
+      "main_requests": 57,
+      "guard": {
+        "ready": true,
+        "all_descendants_reaped": true,
+        "denied_network": [],
+        "denied": [
+          {
+            "syscall": 203,
+            "reason": "system-dns-service",
+            "count": 38
+          }
+        ],
+        "source_sha256": "10d9b98c17e6bdeeaff4e4658769578a8ee5315f6a644df64e6399e0701cdded"
+      }
+    }
+  },
+  "comparison": {
+    "same_in_each_pair": [
+      "first_request",
+      "model_header_markers",
+      "model_headers",
+      "observed_markers",
+      "init_and_flag_checks",
+      "authentication_headers",
+      "identity_links",
+      "feature_literal_host_and_port",
+      "route_names"
+    ],
+    "route_count_changes": {
+      "posture-git-env": {
+        "GET api.anthropic.com/api/claude_code/settings": {
+          "2.1.354": 2,
+          "2.1.358": 1
+        }
+      },
+      "bare": {
+        "GET api.anthropic.com/api/claude_code/settings": {
+          "2.1.354": 1,
+          "2.1.358": 2
+        }
+      }
+    }
+  },
+  "cases": {
+    "default-standard": {
+      "mode": "standard",
+      "model_requests": 3,
+      "event_batches": 2,
+      "events": 189,
+      "prior_events": 189,
+      "events_with_rh_hex16": 186,
+      "events_with_nonempty_email": 0,
+      "feature_queries": 1,
+      "feature_literal_host_and_port": false,
+      "feature_markers": [],
+      "event_markers": [],
+      "authentication_header_names": [
+        "x-api-key"
+      ],
+      "first_request": {
+        "markers": [
+          "branch",
+          "commit_1",
+          "commit_2",
+          "commit_3",
+          "commit_4",
+          "commit_5",
+          "git_name",
+          "prompt",
+          "untracked_filename",
+          "workspace"
+        ],
+        "identity_nonempty": [
+          "device_id",
+          "session_id"
+        ],
+        "context_labels": [
+          "Current branch:",
+          "Git user:",
+          "OS Version:",
+          "Platform:",
+          "Recent commits:",
+          "Shell:",
+          "Status:",
+          "Working directory"
+        ]
+      },
+      "model_header_markers": {},
+      "routes": {
+        "GET api.anthropic.com/api/claude_cli/bootstrap": 1,
+        "GET api.anthropic.com/api/claude_code/organizations/metrics_enabled": 1,
+        "GET api.anthropic.com/api/claude_code/policy_limits": 1,
+        "GET api.anthropic.com/api/claude_code/settings": 2,
+        "GET api.anthropic.com/api/claude_code_penguin_mode": 1,
+        "POST api.anthropic.com/api/eval/{sdk-key}": 1,
+        "POST api.anthropic.com/api/event_logging/v2/batch": 2,
+        "POST api.anthropic.com/v1/messages": 3
+      }
+    },
+    "default-protected": {
+      "mode": "optional-off",
+      "model_requests": 3,
+      "event_batches": 0,
+      "events": 0,
+      "prior_events": 0,
+      "events_with_rh_hex16": 0,
+      "events_with_nonempty_email": 0,
+      "feature_queries": 1,
+      "feature_literal_host_and_port": false,
+      "feature_markers": [],
+      "event_markers": [],
+      "authentication_header_names": [
+        "x-api-key"
+      ],
+      "first_request": {
+        "markers": [
+          "branch",
+          "commit_1",
+          "commit_2",
+          "commit_3",
+          "commit_4",
+          "commit_5",
+          "git_name",
+          "prompt",
+          "untracked_filename",
+          "workspace"
+        ],
+        "identity_nonempty": [
+          "device_id",
+          "session_id"
+        ],
+        "context_labels": [
+          "Current branch:",
+          "Git user:",
+          "OS Version:",
+          "Platform:",
+          "Recent commits:",
+          "Shell:",
+          "Status:",
+          "Working directory"
+        ]
+      },
+      "model_header_markers": {},
+      "routes": {
+        "GET api.anthropic.com/api/claude_cli/bootstrap": 1,
+        "GET api.anthropic.com/api/claude_code/policy_limits": 1,
+        "GET api.anthropic.com/api/claude_code/settings": 2,
+        "GET api.anthropic.com/api/claude_code_penguin_mode": 1,
+        "POST api.anthropic.com/api/eval/{sdk-key}": 1,
+        "POST api.anthropic.com/v1/messages": 3
+      }
+    },
+    "gateway-standard": {
+      "mode": "standard",
+      "model_requests": 3,
+      "event_batches": 1,
+      "events": 162,
+      "prior_events": 161,
+      "events_with_rh_hex16": 162,
+      "events_with_nonempty_email": 0,
+      "feature_queries": 1,
+      "feature_literal_host_and_port": true,
+      "feature_markers": [
+        "gateway_host"
+      ],
+      "event_markers": [],
+      "authentication_header_names": [
+        "x-api-key"
+      ],
+      "first_request": {
+        "markers": [
+          "branch",
+          "commit_1",
+          "commit_2",
+          "commit_3",
+          "commit_4",
+          "commit_5",
+          "git_name",
+          "prompt",
+          "untracked_filename",
+          "workspace"
+        ],
+        "identity_nonempty": [
+          "cc_entrypoint",
+          "device_id",
+          "session_id"
+        ],
+        "context_labels": [
+          "Current branch:",
+          "Git user:",
+          "OS Version:",
+          "Platform:",
+          "Recent commits:",
+          "Shell:",
+          "Status:",
+          "Working directory"
+        ]
+      },
+      "model_header_markers": {
+        "host": [
+          "gateway_host"
+        ]
+      },
+      "routes": {
+        "POST api.anthropic.com/api/eval/{sdk-key}": 1,
+        "POST api.anthropic.com/api/event_logging/v2/batch": 1,
+        "POST model.fixture.invalid:8443/fixture-private-prefix/v1/messages": 3
+      }
+    },
+    "gateway-protected": {
+      "mode": "optional-off",
+      "model_requests": 3,
+      "event_batches": 0,
+      "events": 0,
+      "prior_events": 0,
+      "events_with_rh_hex16": 0,
+      "events_with_nonempty_email": 0,
+      "feature_queries": 1,
+      "feature_literal_host_and_port": true,
+      "feature_markers": [
+        "gateway_host"
+      ],
+      "event_markers": [],
+      "authentication_header_names": [
+        "x-api-key"
+      ],
+      "first_request": {
+        "markers": [
+          "branch",
+          "commit_1",
+          "commit_2",
+          "commit_3",
+          "commit_4",
+          "commit_5",
+          "git_name",
+          "prompt",
+          "untracked_filename",
+          "workspace"
+        ],
+        "identity_nonempty": [
+          "cc_entrypoint",
+          "device_id",
+          "session_id"
+        ],
+        "context_labels": [
+          "Current branch:",
+          "Git user:",
+          "OS Version:",
+          "Platform:",
+          "Recent commits:",
+          "Shell:",
+          "Status:",
+          "Working directory"
+        ]
+      },
+      "model_header_markers": {
+        "host": [
+          "gateway_host"
+        ]
+      },
+      "routes": {
+        "POST api.anthropic.com/api/eval/{sdk-key}": 1,
+        "POST model.fixture.invalid:8443/fixture-private-prefix/v1/messages": 3
+      }
+    },
+    "gateway-flags-off": {
+      "mode": "optional-off",
+      "model_requests": 3,
+      "event_batches": 0,
+      "events": 0,
+      "prior_events": 0,
+      "events_with_rh_hex16": 0,
+      "events_with_nonempty_email": 0,
+      "feature_queries": 0,
+      "feature_literal_host_and_port": false,
+      "feature_markers": [],
+      "event_markers": [],
+      "authentication_header_names": [
+        "x-api-key"
+      ],
+      "first_request": {
+        "markers": [
+          "branch",
+          "commit_1",
+          "commit_2",
+          "commit_3",
+          "commit_4",
+          "commit_5",
+          "git_name",
+          "prompt",
+          "untracked_filename",
+          "workspace"
+        ],
+        "identity_nonempty": [
+          "cc_entrypoint",
+          "device_id",
+          "session_id"
+        ],
+        "context_labels": [
+          "Current branch:",
+          "Git user:",
+          "OS Version:",
+          "Platform:",
+          "Recent commits:",
+          "Shell:",
+          "Status:",
+          "Working directory"
+        ]
+      },
+      "model_header_markers": {
+        "host": [
+          "gateway_host"
+        ]
+      },
+      "routes": {
+        "POST model.fixture.invalid:8443/fixture-private-prefix/v1/messages": 3
+      }
+    },
+    "git-env": {
+      "mode": "optional-off",
+      "model_requests": 3,
+      "event_batches": 0,
+      "events": 0,
+      "prior_events": 0,
+      "events_with_rh_hex16": 0,
+      "events_with_nonempty_email": 0,
+      "feature_queries": 1,
+      "feature_literal_host_and_port": false,
+      "feature_markers": [],
+      "event_markers": [],
+      "authentication_header_names": [
+        "x-api-key"
+      ],
+      "first_request": {
+        "markers": [
+          "prompt",
+          "workspace"
+        ],
+        "identity_nonempty": [
+          "device_id",
+          "session_id"
+        ],
+        "context_labels": [
+          "OS Version:",
+          "Platform:",
+          "Shell:",
+          "Working directory"
+        ]
+      },
+      "model_header_markers": {},
+      "routes": {
+        "GET api.anthropic.com/api/claude_cli/bootstrap": 1,
+        "GET api.anthropic.com/api/claude_code/policy_limits": 1,
+        "GET api.anthropic.com/api/claude_code/settings": 2,
+        "GET api.anthropic.com/api/claude_code_penguin_mode": 1,
+        "POST api.anthropic.com/api/eval/{sdk-key}": 1,
+        "POST api.anthropic.com/v1/messages": 3
+      }
+    },
+    "git-setting": {
+      "mode": "optional-off",
+      "model_requests": 3,
+      "event_batches": 0,
+      "events": 0,
+      "prior_events": 0,
+      "events_with_rh_hex16": 0,
+      "events_with_nonempty_email": 0,
+      "feature_queries": 1,
+      "feature_literal_host_and_port": false,
+      "feature_markers": [],
+      "event_markers": [],
+      "authentication_header_names": [
+        "x-api-key"
+      ],
+      "first_request": {
+        "markers": [
+          "prompt",
+          "workspace"
+        ],
+        "identity_nonempty": [
+          "device_id",
+          "session_id"
+        ],
+        "context_labels": [
+          "OS Version:",
+          "Platform:",
+          "Shell:",
+          "Working directory"
+        ]
+      },
+      "model_header_markers": {},
+      "routes": {
+        "GET api.anthropic.com/api/claude_cli/bootstrap": 1,
+        "GET api.anthropic.com/api/claude_code/policy_limits": 1,
+        "GET api.anthropic.com/api/claude_code/settings": 2,
+        "GET api.anthropic.com/api/claude_code_penguin_mode": 1,
+        "POST api.anthropic.com/api/eval/{sdk-key}": 1,
+        "POST api.anthropic.com/v1/messages": 3
+      }
+    },
+    "account-standard": {
+      "mode": "standard",
+      "model_requests": 3,
+      "event_batches": 2,
+      "events": 184,
+      "prior_events": 182,
+      "events_with_rh_hex16": 181,
+      "events_with_nonempty_email": 0,
+      "feature_queries": 1,
+      "feature_literal_host_and_port": false,
+      "feature_markers": [
+        "seeded_device"
+      ],
+      "event_markers": [
+        "account_uuid",
+        "seeded_device"
+      ],
+      "authentication_header_names": [
+        "x-api-key"
+      ],
+      "first_request": {
+        "markers": [
+          "branch",
+          "commit_1",
+          "commit_2",
+          "commit_3",
+          "commit_4",
+          "commit_5",
+          "git_name",
+          "prompt",
+          "seeded_device",
+          "untracked_filename",
+          "workspace"
+        ],
+        "identity_nonempty": [
+          "device_id",
+          "session_id"
+        ],
+        "context_labels": [
+          "Current branch:",
+          "Git user:",
+          "OS Version:",
+          "Platform:",
+          "Recent commits:",
+          "Shell:",
+          "Status:",
+          "Working directory"
+        ]
+      },
+      "model_header_markers": {},
+      "routes": {
+        "GET api.anthropic.com/api/claude_cli/bootstrap": 1,
+        "GET api.anthropic.com/api/claude_code/organizations/metrics_enabled": 1,
+        "GET api.anthropic.com/api/claude_code/policy_limits": 1,
+        "GET api.anthropic.com/api/claude_code/settings": 2,
+        "GET api.anthropic.com/api/claude_code_penguin_mode": 1,
+        "POST api.anthropic.com/api/eval/{sdk-key}": 1,
+        "POST api.anthropic.com/api/event_logging/v2/batch": 2,
+        "POST api.anthropic.com/v1/messages": 3
+      }
+    },
+    "account-protected": {
+      "mode": "optional-off",
+      "model_requests": 3,
+      "event_batches": 0,
+      "events": 0,
+      "prior_events": 0,
+      "events_with_rh_hex16": 0,
+      "events_with_nonempty_email": 0,
+      "feature_queries": 1,
+      "feature_literal_host_and_port": false,
+      "feature_markers": [
+        "seeded_device"
+      ],
+      "event_markers": [],
+      "authentication_header_names": [
+        "x-api-key"
+      ],
+      "first_request": {
+        "markers": [
+          "branch",
+          "commit_1",
+          "commit_2",
+          "commit_3",
+          "commit_4",
+          "commit_5",
+          "git_name",
+          "prompt",
+          "seeded_device",
+          "untracked_filename",
+          "workspace"
+        ],
+        "identity_nonempty": [
+          "device_id",
+          "session_id"
+        ],
+        "context_labels": [
+          "Current branch:",
+          "Git user:",
+          "OS Version:",
+          "Platform:",
+          "Recent commits:",
+          "Shell:",
+          "Status:",
+          "Working directory"
+        ]
+      },
+      "model_header_markers": {},
+      "routes": {
+        "GET api.anthropic.com/api/claude_cli/bootstrap": 1,
+        "GET api.anthropic.com/api/claude_code/policy_limits": 1,
+        "GET api.anthropic.com/api/claude_code/settings": 2,
+        "GET api.anthropic.com/api/claude_code_penguin_mode": 1,
+        "POST api.anthropic.com/api/eval/{sdk-key}": 1,
+        "POST api.anthropic.com/v1/messages": 3
+      }
+    },
+    "oauth-standard": {
+      "mode": "standard",
+      "model_requests": 3,
+      "event_batches": 2,
+      "events": 190,
+      "prior_events": 190,
+      "events_with_rh_hex16": 187,
+      "events_with_nonempty_email": 0,
+      "feature_queries": 1,
+      "feature_literal_host_and_port": false,
+      "feature_markers": [
+        "account_uuid",
+        "seeded_device"
+      ],
+      "event_markers": [
+        "account_uuid",
+        "seeded_device"
+      ],
+      "authentication_header_names": [
+        "authorization"
+      ],
+      "first_request": {
+        "markers": [
+          "account_email",
+          "account_uuid",
+          "branch",
+          "commit_1",
+          "commit_2",
+          "commit_3",
+          "commit_4",
+          "commit_5",
+          "git_name",
+          "prompt",
+          "seeded_device",
+          "untracked_filename",
+          "workspace"
+        ],
+        "identity_nonempty": [
+          "account_uuid",
+          "device_id",
+          "session_id"
+        ],
+        "context_labels": [
+          "Current branch:",
+          "Git user:",
+          "OS Version:",
+          "Platform:",
+          "Recent commits:",
+          "Shell:",
+          "Status:",
+          "Working directory"
+        ]
+      },
+      "model_header_markers": {},
+      "routes": {
+        "GET api.anthropic.com/api/claude_cli/bootstrap": 1,
+        "GET api.anthropic.com/api/claude_code/policy_limits": 1,
+        "GET api.anthropic.com/api/claude_code/settings": 2,
+        "POST api.anthropic.com/api/eval/{sdk-key}": 1,
+        "POST api.anthropic.com/api/event_logging/v2/batch": 2,
+        "POST api.anthropic.com/v1/messages": 3
+      }
+    },
+    "oauth-protected": {
+      "mode": "optional-off",
+      "model_requests": 3,
+      "event_batches": 0,
+      "events": 0,
+      "prior_events": 0,
+      "events_with_rh_hex16": 0,
+      "events_with_nonempty_email": 0,
+      "feature_queries": 1,
+      "feature_literal_host_and_port": false,
+      "feature_markers": [
+        "account_uuid",
+        "seeded_device"
+      ],
+      "event_markers": [],
+      "authentication_header_names": [
+        "authorization"
+      ],
+      "first_request": {
+        "markers": [
+          "account_email",
+          "account_uuid",
+          "branch",
+          "commit_1",
+          "commit_2",
+          "commit_3",
+          "commit_4",
+          "commit_5",
+          "git_name",
+          "prompt",
+          "seeded_device",
+          "untracked_filename",
+          "workspace"
+        ],
+        "identity_nonempty": [
+          "account_uuid",
+          "device_id",
+          "session_id"
+        ],
+        "context_labels": [
+          "Current branch:",
+          "Git user:",
+          "OS Version:",
+          "Platform:",
+          "Recent commits:",
+          "Shell:",
+          "Status:",
+          "Working directory"
+        ]
+      },
+      "model_header_markers": {},
+      "routes": {
+        "GET api.anthropic.com/api/claude_cli/bootstrap": 1,
+        "GET api.anthropic.com/api/claude_code/policy_limits": 1,
+        "GET api.anthropic.com/api/claude_code/settings": 2,
+        "POST api.anthropic.com/api/eval/{sdk-key}": 1,
+        "POST api.anthropic.com/v1/messages": 3
+      }
+    },
+    "posture-standard": {
+      "mode": "standard",
+      "model_requests": 3,
+      "event_batches": 2,
+      "events": 188,
+      "prior_events": 191,
+      "events_with_rh_hex16": 185,
+      "events_with_nonempty_email": 0,
+      "feature_queries": 1,
+      "feature_literal_host_and_port": false,
+      "feature_markers": [],
+      "event_markers": [],
+      "authentication_header_names": [
+        "x-api-key"
+      ],
+      "first_request": {
+        "markers": [
+          "branch",
+          "commit_1",
+          "commit_2",
+          "commit_3",
+          "commit_4",
+          "commit_5",
+          "git_name",
+          "prompt",
+          "untracked_filename",
+          "workspace"
+        ],
+        "identity_nonempty": [
+          "device_id",
+          "session_id"
+        ],
+        "context_labels": [
+          "Current branch:",
+          "Git user:",
+          "OS Version:",
+          "Platform:",
+          "Recent commits:",
+          "Shell:",
+          "Status:",
+          "Working directory"
+        ]
+      },
+      "model_header_markers": {
+        "x-claude-code-wiggly-dove": [
+          "remote_host",
+          "remote_path"
+        ]
+      },
+      "routes": {
+        "GET api.anthropic.com/api/claude_cli/bootstrap": 1,
+        "GET api.anthropic.com/api/claude_code/organizations/metrics_enabled": 1,
+        "GET api.anthropic.com/api/claude_code/policy_limits": 1,
+        "GET api.anthropic.com/api/claude_code/settings": 2,
+        "GET api.anthropic.com/api/claude_code_penguin_mode": 1,
+        "POST api.anthropic.com/api/eval/{sdk-key}": 1,
+        "POST api.anthropic.com/api/event_logging/v2/batch": 2,
+        "POST api.anthropic.com/v1/messages": 3
+      }
+    },
+    "posture-protected": {
+      "mode": "optional-off",
+      "model_requests": 3,
+      "event_batches": 0,
+      "events": 0,
+      "prior_events": 0,
+      "events_with_rh_hex16": 0,
+      "events_with_nonempty_email": 0,
+      "feature_queries": 1,
+      "feature_literal_host_and_port": false,
+      "feature_markers": [],
+      "event_markers": [],
+      "authentication_header_names": [
+        "x-api-key"
+      ],
+      "first_request": {
+        "markers": [
+          "branch",
+          "commit_1",
+          "commit_2",
+          "commit_3",
+          "commit_4",
+          "commit_5",
+          "git_name",
+          "prompt",
+          "untracked_filename",
+          "workspace"
+        ],
+        "identity_nonempty": [
+          "device_id",
+          "session_id"
+        ],
+        "context_labels": [
+          "Current branch:",
+          "Git user:",
+          "OS Version:",
+          "Platform:",
+          "Recent commits:",
+          "Shell:",
+          "Status:",
+          "Working directory"
+        ]
+      },
+      "model_header_markers": {
+        "x-claude-code-wiggly-dove": [
+          "remote_host",
+          "remote_path"
+        ]
+      },
+      "routes": {
+        "GET api.anthropic.com/api/claude_cli/bootstrap": 1,
+        "GET api.anthropic.com/api/claude_code/policy_limits": 1,
+        "GET api.anthropic.com/api/claude_code/settings": 2,
+        "GET api.anthropic.com/api/claude_code_penguin_mode": 1,
+        "POST api.anthropic.com/api/eval/{sdk-key}": 1,
+        "POST api.anthropic.com/v1/messages": 3
+      }
+    },
+    "posture-git-env": {
+      "mode": "optional-off",
+      "model_requests": 3,
+      "event_batches": 0,
+      "events": 0,
+      "prior_events": 0,
+      "events_with_rh_hex16": 0,
+      "events_with_nonempty_email": 0,
+      "feature_queries": 1,
+      "feature_literal_host_and_port": false,
+      "feature_markers": [],
+      "event_markers": [],
+      "authentication_header_names": [
+        "x-api-key"
+      ],
+      "first_request": {
+        "markers": [
+          "prompt",
+          "workspace"
+        ],
+        "identity_nonempty": [
+          "device_id",
+          "session_id"
+        ],
+        "context_labels": [
+          "OS Version:",
+          "Platform:",
+          "Shell:",
+          "Working directory"
+        ]
+      },
+      "model_header_markers": {
+        "x-claude-code-wiggly-dove": [
+          "remote_host",
+          "remote_path"
+        ]
+      },
+      "routes": {
+        "GET api.anthropic.com/api/claude_cli/bootstrap": 1,
+        "GET api.anthropic.com/api/claude_code/policy_limits": 1,
+        "GET api.anthropic.com/api/claude_code/settings": 1,
+        "GET api.anthropic.com/api/claude_code_penguin_mode": 1,
+        "POST api.anthropic.com/api/eval/{sdk-key}": 1,
+        "POST api.anthropic.com/v1/messages": 3
+      }
+    },
+    "oauth-git-env": {
+      "mode": "optional-off",
+      "model_requests": 3,
+      "event_batches": 0,
+      "events": 0,
+      "prior_events": 0,
+      "events_with_rh_hex16": 0,
+      "events_with_nonempty_email": 0,
+      "feature_queries": 1,
+      "feature_literal_host_and_port": false,
+      "feature_markers": [
+        "account_uuid",
+        "seeded_device"
+      ],
+      "event_markers": [],
+      "authentication_header_names": [
+        "authorization"
+      ],
+      "first_request": {
+        "markers": [
+          "account_email",
+          "account_uuid",
+          "prompt",
+          "seeded_device",
+          "workspace"
+        ],
+        "identity_nonempty": [
+          "account_uuid",
+          "device_id",
+          "session_id"
+        ],
+        "context_labels": [
+          "OS Version:",
+          "Platform:",
+          "Shell:",
+          "Working directory"
+        ]
+      },
+      "model_header_markers": {},
+      "routes": {
+        "GET api.anthropic.com/api/claude_cli/bootstrap": 1,
+        "GET api.anthropic.com/api/claude_code/policy_limits": 1,
+        "GET api.anthropic.com/api/claude_code/settings": 2,
+        "POST api.anthropic.com/api/eval/{sdk-key}": 1,
+        "POST api.anthropic.com/v1/messages": 3
+      }
+    },
+    "oauth-git-env-flags-off": {
+      "mode": "optional-off",
+      "model_requests": 3,
+      "event_batches": 0,
+      "events": 0,
+      "prior_events": 0,
+      "events_with_rh_hex16": 0,
+      "events_with_nonempty_email": 0,
+      "feature_queries": 0,
+      "feature_literal_host_and_port": false,
+      "feature_markers": [],
+      "event_markers": [],
+      "authentication_header_names": [
+        "authorization"
+      ],
+      "first_request": {
+        "markers": [
+          "account_email",
+          "account_uuid",
+          "prompt",
+          "seeded_device",
+          "workspace"
+        ],
+        "identity_nonempty": [
+          "account_uuid",
+          "device_id",
+          "session_id"
+        ],
+        "context_labels": [
+          "OS Version:",
+          "Platform:",
+          "Shell:",
+          "Working directory"
+        ]
+      },
+      "model_header_markers": {},
+      "routes": {
+        "GET api.anthropic.com/api/claude_cli/bootstrap": 1,
+        "GET api.anthropic.com/api/claude_code/policy_limits": 1,
+        "GET api.anthropic.com/api/claude_code/settings": 2,
+        "POST api.anthropic.com/v1/messages": 3
+      }
+    },
+    "posture-oauth-git-setting": {
+      "mode": "optional-off",
+      "model_requests": 3,
+      "event_batches": 0,
+      "events": 0,
+      "prior_events": 0,
+      "events_with_rh_hex16": 0,
+      "events_with_nonempty_email": 0,
+      "feature_queries": 1,
+      "feature_literal_host_and_port": false,
+      "feature_markers": [
+        "account_uuid",
+        "seeded_device"
+      ],
+      "event_markers": [],
+      "authentication_header_names": [
+        "authorization"
+      ],
+      "first_request": {
+        "markers": [
+          "account_email",
+          "account_uuid",
+          "prompt",
+          "seeded_device",
+          "workspace"
+        ],
+        "identity_nonempty": [
+          "account_uuid",
+          "device_id",
+          "session_id"
+        ],
+        "context_labels": [
+          "OS Version:",
+          "Platform:",
+          "Shell:",
+          "Working directory"
+        ]
+      },
+      "model_header_markers": {
+        "x-claude-code-wiggly-dove": [
+          "remote_host",
+          "remote_path"
+        ]
+      },
+      "routes": {
+        "GET api.anthropic.com/api/claude_cli/bootstrap": 1,
+        "GET api.anthropic.com/api/claude_code/policy_limits": 1,
+        "GET api.anthropic.com/api/claude_code/settings": 2,
+        "POST api.anthropic.com/api/eval/{sdk-key}": 1,
+        "POST api.anthropic.com/v1/messages": 3
+      }
+    },
+    "gateway-git-env-flags-off": {
+      "mode": "optional-off",
+      "model_requests": 3,
+      "event_batches": 0,
+      "events": 0,
+      "prior_events": 0,
+      "events_with_rh_hex16": 0,
+      "events_with_nonempty_email": 0,
+      "feature_queries": 0,
+      "feature_literal_host_and_port": false,
+      "feature_markers": [],
+      "event_markers": [],
+      "authentication_header_names": [
+        "x-api-key"
+      ],
+      "first_request": {
+        "markers": [
+          "prompt",
+          "workspace"
+        ],
+        "identity_nonempty": [
+          "cc_entrypoint",
+          "device_id",
+          "session_id"
+        ],
+        "context_labels": [
+          "OS Version:",
+          "Platform:",
+          "Shell:",
+          "Working directory"
+        ]
+      },
+      "model_header_markers": {
+        "host": [
+          "gateway_host"
+        ]
+      },
+      "routes": {
+        "POST model.fixture.invalid:8443/fixture-private-prefix/v1/messages": 3
+      }
+    },
+    "bare": {
+      "mode": "optional-off",
+      "model_requests": 3,
+      "event_batches": 0,
+      "events": 0,
+      "prior_events": 0,
+      "events_with_rh_hex16": 0,
+      "events_with_nonempty_email": 0,
+      "feature_queries": 1,
+      "feature_literal_host_and_port": false,
+      "feature_markers": [],
+      "event_markers": [],
+      "authentication_header_names": [
+        "x-api-key"
+      ],
+      "first_request": {
+        "markers": [
+          "prompt",
+          "workspace"
+        ],
+        "identity_nonempty": [
+          "device_id",
+          "session_id"
+        ],
+        "context_labels": []
+      },
+      "model_header_markers": {},
+      "routes": {
+        "GET api.anthropic.com/api/claude_code/policy_limits": 1,
+        "GET api.anthropic.com/api/claude_code/settings": 2,
+        "POST api.anthropic.com/api/eval/{sdk-key}": 1,
+        "POST api.anthropic.com/v1/messages": 3
+      }
+    }
+  },
+  "sample_fields": {
+    "default-standard": {
+      "field_names": {
+        "event": [
+          "additional_metadata",
+          "betas",
+          "client_timestamp",
+          "client_type",
+          "device_id",
+          "entrypoint",
+          "env",
+          "event_id",
+          "event_name",
+          "is_interactive",
+          "marketplace_name",
+          "model",
+          "plugin_name",
+          "process",
+          "rh",
+          "session_id",
+          "skill_name",
+          "user_type"
+        ],
+        "env": [
+          "arch",
+          "build_time",
+          "deployment_environment",
+          "is_ci",
+          "is_claubbit",
+          "is_claude_ai_auth",
+          "is_claude_code_action",
+          "is_claude_code_remote",
+          "is_conductor",
+          "is_github_action",
+          "is_local_agent_mode",
+          "is_running_with_bun",
+          "linux_kernel",
+          "node_version",
+          "package_managers",
+          "platform",
+          "platform_raw",
+          "runtimes",
+          "shell",
+          "terminal",
+          "vcs",
+          "version",
+          "version_base"
+        ],
+        "process": [
+          "arrayBuffers",
+          "constrainedMemory",
+          "cpuPercent",
+          "cpuUsage",
+          "cpuWindowMs",
+          "external",
+          "heapTotal",
+          "heapUsed",
+          "rss",
+          "uptime"
+        ],
+        "tengu_init.additional_metadata": [
+          "allowDangerouslySkipPermissionsPassed",
+          "apiKeySource",
+          "autoModeAvailable",
+          "autoModeCircuitBroken",
+          "autoModeDisabledByTrustedPolicy",
+          "autoModeEnabledState",
+          "autoModeEnabledStateSource",
+          "autoModeFromFallback",
+          "autoUpdatesChannel",
+          "bootstrap_entry",
+          "config_dir_kind",
+          "dangerouslySkipPermissionsPassed",
+          "debug",
+          "debugToStderr",
+          "entrypoint",
+          "focusView",
+          "githubActionInputsPresent",
+          "hasInitialPrompt",
+          "hasStdin",
+          "has_android_app_project",
+          "has_android_project",
+          "has_bazel",
+          "has_ci_config",
+          "has_compose",
+          "has_devcontainer",
+          "has_dockerfile",
+          "has_env_file",
+          "has_ios_app_project",
+          "has_mcp_localhost",
+          "has_mcp_managed",
+          "has_mcp_other",
+          "has_mcp_private_network",
+          "has_mcp_public",
+          "has_mcp_stdio",
+          "has_nix",
+          "has_private_registry",
+          "has_remote",
+          "has_secrets_manager_refs",
+          "has_xcode_project",
+          "inProtectedNamespace",
+          "inputFormat",
+          "is_git",
+          "lockfile_family",
+          "mcpClientCount",
+          "mcpConfigBlockedCount",
+          "modeIsBypass",
+          "model_definition_source",
+          "model_setting_source",
+          "newest_model_blocked_by",
+          "numAllowedTools",
+          "numDisallowedTools",
+          "os_locked_toolchain",
+          "outputFormat",
+          "permissionMode",
+          "print",
+          "private_registry_host_class",
+          "remote_host_class",
+          "rendererEntryPath",
+          "repoMcpAllowList",
+          "repoMcpDenyList",
+          "restricted",
+          "rh",
+          "thinkingType",
+          "verbose",
+          "worktree"
+        ],
+        "tengu_cli_flags.additional_metadata": [
+          "flag_count",
+          "flags",
+          "rh"
+        ],
+        "identity": [
+          "account_uuid",
+          "device_id",
+          "session_id"
+        ],
+        "features": [
+          "appVersion",
+          "credentialKind",
+          "deviceID",
+          "entrypoint",
+          "id",
+          "platform",
+          "sessionId",
+          "userType"
+        ]
+      },
+      "model_headers": [
+        "accept",
+        "accept-encoding",
+        "anthropic-beta",
+        "anthropic-dangerous-direct-browser-access",
+        "anthropic-version",
+        "connection",
+        "content-length",
+        "content-type",
+        "host",
+        "user-agent",
+        "x-api-key",
+        "x-app",
+        "x-claude-1p-request-class",
+        "x-claude-code-prev-tool-durations",
+        "x-claude-code-prompt-id",
+        "x-claude-code-request-class",
+        "x-claude-code-sandy-plover",
+        "x-claude-code-session-id",
+        "x-client-request-id",
+        "x-stainless-arch",
+        "x-stainless-lang",
+        "x-stainless-os",
+        "x-stainless-package-version",
+        "x-stainless-retry-count",
+        "x-stainless-runtime",
+        "x-stainless-runtime-version",
+        "x-stainless-timeout"
+      ],
+      "init_and_flag_checks": {
+        "has_flag_list": true,
+        "includes_output_flag": true,
+        "includes_prompt_value": false,
+        "has_remote": true,
+        "is_git": true,
+        "has_secrets_manager_refs": true,
+        "has_private_registry": true,
+        "has_env_file": false,
+        "has_dockerfile": false,
+        "has_ci_config": false,
+        "has_xcode_project": false
+      },
+      "identity_links": {
+        "device": {
+          "channels": [
+            "event_device",
+            "feature_device",
+            "model_device",
+            "profile_device"
+          ],
+          "distinct_per_channel": {
+            "feature_device": 1,
+            "model_device": 1,
+            "event_device": 1,
+            "profile_device": 1
+          },
+          "same": true
+        },
+        "session": {
+          "channels": [
+            "feature_session",
+            "header_session",
+            "model_session"
+          ],
+          "distinct_per_channel": {
+            "feature_session": 1,
+            "header_session": 1,
+            "model_session": 1
+          },
+          "same": true
+        }
+      },
+      "observed_markers": {
+        "auxiliary": [],
+        "features": [],
+        "model": [
+          "branch",
+          "commit_1",
+          "commit_2",
+          "commit_3",
+          "commit_4",
+          "commit_5",
+          "file_read_result",
+          "git_name",
+          "prompt",
+          "tool_output",
+          "untracked_filename",
+          "workspace"
+        ],
+        "events": []
+      }
+    },
+    "oauth-protected": {
+      "feature_field_names": [
+        "accountUUID",
+        "appVersion",
+        "deviceID",
+        "entrypoint",
+        "id",
+        "organizationUUID",
+        "platform",
+        "sessionId",
+        "userType"
+      ],
+      "identity_links": {
+        "device": {
+          "channels": [
+            "feature_device",
+            "model_device",
+            "profile_device"
+          ],
+          "distinct_per_channel": {
+            "feature_device": 1,
+            "model_device": 1,
+            "profile_device": 1
+          },
+          "same": true
+        },
+        "session": {
+          "channels": [
+            "feature_session",
+            "header_session",
+            "model_session"
+          ],
+          "distinct_per_channel": {
+            "feature_session": 1,
+            "header_session": 1,
+            "model_session": 1
+          },
+          "same": true
+        }
+      },
+      "observed_markers": {
+        "auxiliary": [],
+        "features": [
+          "account_uuid",
+          "seeded_device"
+        ],
+        "model": [
+          "account_email",
+          "account_uuid",
+          "branch",
+          "commit_1",
+          "commit_2",
+          "commit_3",
+          "commit_4",
+          "commit_5",
+          "file_read_result",
+          "git_name",
+          "prompt",
+          "seeded_device",
+          "tool_output",
+          "untracked_filename",
+          "workspace"
+        ]
+      }
+    },
+    "gateway-protected": {
+      "identity_links": {
+        "device": {
+          "channels": [
+            "feature_device",
+            "model_device",
+            "profile_device"
+          ],
+          "distinct_per_channel": {
+            "feature_device": 1,
+            "model_device": 1,
+            "profile_device": 1
+          },
+          "same": true
+        },
+        "session": {
+          "channels": [
+            "feature_session",
+            "header_session",
+            "model_session"
+          ],
+          "distinct_per_channel": {
+            "feature_session": 1,
+            "header_session": 1,
+            "model_session": 1
+          },
+          "same": true
+        }
+      },
+      "observed_markers": {
+        "features": [
+          "gateway_host"
+        ],
+        "model": [
+          "branch",
+          "commit_1",
+          "commit_2",
+          "commit_3",
+          "commit_4",
+          "commit_5",
+          "file_read_result",
+          "gateway_host",
+          "git_name",
+          "prompt",
+          "tool_output",
+          "untracked_filename",
+          "workspace"
+        ]
+      }
+    }
+  },
+  "separate_2.1.358_checks": {
+    "official_binary_ascii_case_insensitive_utf8_and_utf16le_matches": {
+      "umber-finch": 0,
+      "umberFinch": 0,
+      "device_check_token": 0,
+      "deviceCheckToken": 0,
+      "AndroidKeyStore": 0,
+      "com.google.android.play.core.integrity": 0,
+      "playintegrity.googleapis.com": 0,
+      "PlayIntegrity": 0,
+      "com.siftscience": 0,
+      "sift.com": 0,
+      "siftscience.com": 0,
+      "android_id": 0,
+      "Settings.Secure": 0,
+      "AdvertisingIdClient": 0,
+      "/dev/binder": 0,
+      "/etc/machine-id": 1,
+      "/var/lib/dbus/machine-id": 1,
+      "/proc/cpuinfo": 1,
+      "/sys/class/net": 0,
+      "MachineGuid": 0,
+      "IOPlatformUUID": 1,
+      "tengu_init": 1,
+      "tengu_cli_flags": 1,
+      "apiBaseUrlHost": 1,
+      "/api/event_logging/v2/batch": 1,
+      "x-claude-code-wiggly-dove": 1,
+      "x-claude-code-sandy-plover": 1
+    },
+    "syscall_input_categories_in_separate_runs": {
+      "default-standard": {
+        "other-exec": 15,
+        "git": 24,
+        "python-system-dns": 2,
+        "claude": 1,
+        "cli-other-open": 662,
+        "cli-process-fd": 9,
+        "cli-proc-vm": 4,
+        "cli-process-executable": 7,
+        "cli-proc-limits": 4,
+        "cli-cgroups": 9,
+        "cli-uname": 9,
+        "cli-other-self": 6,
+        "cli-process-resources": 35,
+        "cli-kernel-version": 7,
+        "cli-sys": 2,
+        "cli-os-release": 2,
+        "cli-git-config": 4,
+        "cli-other-proc": 2,
+        "cli-etc-machine-id": 1,
+        "cli-proc-kernel": 1,
+        "cli-envrc": 2,
+        "cli-npmrc": 2,
+        "cli-read-test": 12
+      },
+      "default-protected": {
+        "other-exec": 14,
+        "git": 24,
+        "python-system-dns": 2,
+        "claude": 1,
+        "cli-other-open": 612,
+        "cli-process-fd": 8,
+        "cli-proc-vm": 3,
+        "cli-process-executable": 5,
+        "cli-proc-limits": 2,
+        "cli-cgroups": 9,
+        "cli-uname": 6,
+        "cli-other-self": 6,
+        "cli-process-resources": 28,
+        "cli-kernel-version": 6,
+        "cli-sys": 1,
+        "cli-etc-machine-id": 1,
+        "cli-other-proc": 2,
+        "cli-proc-kernel": 1,
+        "cli-git-config": 1,
+        "cli-read-test": 12
+      },
+      "gateway-protected": {
+        "other-exec": 14,
+        "git": 23,
+        "python-system-dns": 2,
+        "claude": 1,
+        "cli-other-open": 490,
+        "cli-process-fd": 8,
+        "cli-proc-vm": 3,
+        "cli-process-executable": 5,
+        "cli-proc-limits": 2,
+        "cli-cgroups": 9,
+        "cli-uname": 6,
+        "cli-other-self": 6,
+        "cli-process-resources": 26,
+        "cli-kernel-version": 6,
+        "cli-sys": 1,
+        "cli-other-proc": 2,
+        "cli-etc-machine-id": 1,
+        "cli-proc-kernel": 1,
+        "cli-git-config": 1,
+        "cli-read-test": 12
+      }
+    }
+  }
+}

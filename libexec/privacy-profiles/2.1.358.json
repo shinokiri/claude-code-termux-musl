@@ -1,0 +1,285 @@
+{
+  "schema": 2,
+  "policy_revision": 10,
+  "claude": "2.1.358",
+  "bun": "1.5.0",
+  "runtime": "aot-arm64-v1",
+  "original_sha256": "a2230d0f55f27861ab333ed08f6ca78b995e67e7834e4de0f19c07c3f909ae96",
+  "code_sha256": "30c11a9af5743d3bfbd94c02e75a96a2137e4127265a9d46e7cdb12b7f0b6cec",
+  "optional_code_sha256": "2994f07be1b906d02a0727004a06f9ce624ba3000648ad4674da6f01019f788d",
+  "function_reference": "byte offset from start of application code",
+  "sites": {
+    "fileCount": [
+      {
+        "function": 35736180,
+        "offset": 35736248,
+        "before": "494f48d1",
+        "after": "19000014"
+      }
+    ],
+    "runnerDiagnostics": [
+      {
+        "function": 174929776,
+        "offset": 174929876,
+        "before": "e3e281d2",
+        "after": "83000014"
+      }
+    ],
+    "orgMetrics": [
+      {
+        "function": 23498440,
+        "offset": 23498440,
+        "before": "fd7bbfa9fd030091",
+        "after": "c00080d2c0035fd6"
+      }
+    ],
+    "startupAnalytics": [
+      {
+        "function": 12561736,
+        "offset": 12562928,
+        "before": "400180d2",
+        "after": "aa020014"
+      },
+      {
+        "function": 22767064,
+        "offset": 22767104,
+        "before": "be9cb597",
+        "after": "02000014"
+      }
+    ],
+    "project": [
+      {
+        "function": 35947304,
+        "offset": 35947552,
+        "before": "affd6c95e00308f809999fd20900a0f2",
+        "after": "410180d2e10707a9e10308f811000014"
+      },
+      {
+        "function": 35947304,
+        "offset": 35947648,
+        "before": "815981d2",
+        "after": "03000014"
+      },
+      {
+        "function": 35947304,
+        "offset": 35947680,
+        "before": "c94a9cd2892ca0f2d1bc6d95e30300aa",
+        "after": "550180d2540180d2530180d221000014"
+      },
+      {
+        "function": 35947304,
+        "offset": 35948004,
+        "before": "e20316aa894b9cd2892ca0f267936f95e20317aae40300aac94b9cd2892ca0f262936f95e50300aa",
+        "after": "400180d2f30300aaf40300aaf50300aaf60300aaf70300aaf80300aae08303f8e08300f87a000014"
+      },
+      {
+        "function": 35947304,
+        "offset": 35948624,
+        "before": "e10300aa",
+        "after": "0f000014"
+      },
+      {
+        "function": 35947304,
+        "offset": 35948716,
+        "before": "e20345f8",
+        "after": "10000014"
+      },
+      {
+        "function": 35947304,
+        "offset": 35948828,
+        "before": "208049f8",
+        "after": "03000014"
+      },
+      {
+        "function": 35947304,
+        "offset": 35949020,
+        "before": "891a8052",
+        "after": "d7ffff17"
+      }
+    ],
+    "rawApiRecording": [
+      {
+        "function": 23288756,
+        "offset": 23288772,
+        "before": "60fa7c92",
+        "after": "1b000014"
+      }
+    ],
+    "trace": [
+      {
+        "function": 8856184,
+        "offset": 8856184,
+        "before": "fd7bbfa9fd030091",
+        "after": "00008052c0035fd6"
+      },
+      {
+        "function": 8856376,
+        "offset": 8856376,
+        "before": "fd7bbfa9fd030091",
+        "after": "c00080d2c0035fd6"
+      }
+    ],
+    "otel": [
+      {
+        "function": 23498372,
+        "offset": 23498372,
+        "before": "fd7bbfa9fd030091",
+        "after": "c00080d2c0035fd6"
+      },
+      {
+        "function": 23499292,
+        "offset": 23499292,
+        "before": "fd7bbfa9fd030091",
+        "after": "c00080d2c0035fd6"
+      },
+      {
+        "function": 11838416,
+        "offset": 11838416,
+        "before": "fd7bbfa9fd030091",
+        "after": "00008052c0035fd6"
+      },
+      {
+        "function": 11840496,
+        "offset": 11840564,
+        "before": "5f2800f1",
+        "after": "5b010014"
+      }
+    ],
+    "datadog": [
+      {
+        "function": 35596828,
+        "offset": 35596888,
+        "before": "f0328197",
+        "after": "05000014"
+      }
+    ],
+    "errors": [
+      {
+        "function": 61674940,
+        "offset": 61674940,
+        "before": "fd7bbfa9fd030091",
+        "after": "400180d2c0035fd6"
+      },
+      {
+        "function": 3824992,
+        "offset": 3824992,
+        "before": "fd7bbfa9fd030091",
+        "after": "c00080d2c0035fd6"
+      },
+      {
+        "function": 3824924,
+        "offset": 3824924,
+        "before": "fd7bbfa9fd030091",
+        "after": "00008052c0035fd6"
+      }
+    ],
+    "feedback": [
+      {
+        "function": 146434908,
+        "offset": 146435008,
+        "before": "61010054",
+        "after": "01000014"
+      },
+      {
+        "function": 146550512,
+        "offset": 146550672,
+        "before": "54734bd1",
+        "after": "47000014"
+      }
+    ],
+    "artifactTracking": [
+      {
+        "function": 72596012,
+        "offset": 72596068,
+        "before": "68970397",
+        "after": "06000014"
+      }
+    ],
+    "cacheDiagnosis": [
+      {
+        "function": 22193676,
+        "offset": 22193700,
+        "before": "d742bc97",
+        "after": "00008052"
+      },
+      {
+        "function": 22224476,
+        "offset": 22224508,
+        "before": "c124bc97",
+        "after": "00008052"
+      }
+    ],
+    "pluginTelemetry": [
+      {
+        "function": 11618676,
+        "offset": 11618916,
+        "before": "e20314aa",
+        "after": "2a000014"
+      }
+    ],
+    "eventBus": [
+      {
+        "function": 2299924,
+        "offset": 2299924,
+        "before": "fd7bbfa9fd030091",
+        "after": "400180d2c0035fd6"
+      },
+      {
+        "function": 2300216,
+        "offset": 2300216,
+        "before": "fd7bbfa9fd030091",
+        "after": "400180d2c0035fd6"
+      },
+      {
+        "function": 3264988,
+        "offset": 3264988,
+        "before": "fd7bbfa9fd030091",
+        "after": "20008052c0035fd6"
+      }
+    ],
+    "eventExporter": [
+      {
+        "function": 3609632,
+        "offset": 3609848,
+        "before": "d9b6fc97",
+        "after": "02000014"
+      },
+      {
+        "function": 4589508,
+        "offset": 4589656,
+        "before": "01faf897",
+        "after": "4d000014"
+      },
+      {
+        "function": 3678932,
+        "offset": 3679556,
+        "before": "c672fc97",
+        "after": "9c000014"
+      },
+      {
+        "function": 4600456,
+        "offset": 4600532,
+        "before": "3eedff97",
+        "after": "55000014"
+      },
+      {
+        "function": 11802300,
+        "offset": 11802352,
+        "before": "3774e497",
+        "after": "0b000014"
+      },
+      {
+        "function": 57457220,
+        "offset": 57457260,
+        "before": "7c4d2f97",
+        "after": "6a010014"
+      },
+      {
+        "function": 57459236,
+        "offset": 57459268,
+        "before": "864b2f97",
+        "after": "58000014"
+      }
+    ]
+  }
+}

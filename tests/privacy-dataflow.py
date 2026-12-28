@@ -113,7 +113,7 @@ def run_case(root, directory, cert, key, mode, posture, observe_callers=False, s
              collector_check=False, collector_profile=None, request_check=False, query_once=False, stream_failure=False,
              request_overrides=False, gateway_hints_off=False, *, settings_reload=None, process_runner=None, observe_transport=False,
              background=False, custom_gateway=False, gateway_url=GATEWAY_URL, feature_flags_off=False, gateway_reference=None,
-             control_root=None, local_settings=None, exporter_check=None):
+             control_root=None, local_settings=None, exporter_check=None, request_observer=None):
     aot = is_aot(root)
     execution = root
     if aot and json.loads((root / "runtime.json").read_text())["privacy_mode"] != mode:
@@ -154,7 +154,8 @@ def run_case(root, directory, cert, key, mode, posture, observe_callers=False, s
         subprocess.run(["git", "-C", str(workspace), "config", "remote.origin.url", "https://git.fixture.invalid/group/project.git"], env=git_env, check=True)
     state = {"mode": mode, "synthetic_posture_feature": posture, "caller_observation": observe_callers,
              "experimental_project_stop": stop_project, "both_platforms": both_platforms, "collector_check": collector_check, "requests": [],
-             "model": [], "features": [], "event_batches": 0, "tool_results": {}, "dns_attempts": [],
+             "model": [], "features": [], "event_batches": 0, "event_count": 0,
+             "tool_results": {}, "dns_attempts": [],
              "request_check": request_check, "query_once": query_once, "stream_failure": stream_failure, "empty_streams": 0,
              "request_overrides": request_overrides, "gateway_hints_off": gateway_hints_off, "background": background}
     identities = {}
@@ -238,6 +239,8 @@ def run_case(root, directory, cert, key, mode, posture, observe_callers=False, s
         def do_GET(self):
             request = self.observe()
             self.check_auxiliary_content(request, b"")
+            if request_observer:
+                request_observer(request, self.headers, b"", {})
             self.auxiliary()
 
         def do_POST(self):
@@ -262,9 +265,13 @@ def run_case(root, directory, cert, key, mode, posture, observe_callers=False, s
                 body = json.loads(raw) if raw else {}
             except (ValueError, UnicodeError):
                 body = {}
+            # Optional observer is scoped to this synthetic loopback receiver.
+            if request_observer:
+                request_observer(request, self.headers, raw, body)
             if self.path.startswith("/api/event_logging/"):
                 state["event_batches"] += 1
                 for event in body.get("events", []):
+                    state["event_count"] += 1
                     remember("event_device", event.get("event_data", {}).get("device_id"))
             if self.path.startswith(("/api/eval/", "/api/eval-authed/")):
                 feature_fields = schema(body)
