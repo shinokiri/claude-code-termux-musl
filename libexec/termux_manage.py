@@ -265,7 +265,7 @@ def source_files():
     files += ["docs/audits/2.1.358-privacy-update.json"]
     files += ["bin/" + name for name in BINARIES]
     files += ["libexec/" + name for name in ("termux-exec.c", "termux-http-proxy.c", "termux-musl-dns.c", "termux-musl-resolver.c", "termux_launch.py", "termux_manage.py", "termux_update.py", "termux_proxy.py", "termux_storage.py")]
-    files += ["libexec/" + name for name in ("termux-privacy.c", "termux_aot.py", "termux_request_settings.py", "termux-privacy.mjs", "termux-privacy-network.cjs", "privacy-profile.json", "termux_privacy.py")]
+    files += ["libexec/" + name for name in ("termux-privacy.c", "termux_aot.py", "termux_request_settings.py", "termux_route.py", "termux-privacy.mjs", "termux-privacy-network.cjs", "privacy-profile.json", "termux_privacy.py")]
     files += ["libexec/" + name for name in ("termux_trust.py", "release-signature.cjs", "release-keys.json")]
     files += ["libexec/termux-privacy-profile.mjs", "libexec/termux-privacy-project.mjs", "libexec/termux-privacy-requests.mjs"]
     files += [str(path.relative_to(APP)) for path in sorted((APP / "libexec/privacy-profiles").glob("*.json"))]

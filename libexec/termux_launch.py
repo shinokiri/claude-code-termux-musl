@@ -18,13 +18,6 @@ def main(process_wrapper=False):
     if not process_wrapper and installation and arguments[:1] == ["update"]:
         command = APP / "bin/claude-termux-manage"
         os.execv(sys.executable, [sys.executable, str(command), "update", *arguments[1:]])
-    if not process_wrapper:
-        try:
-            from termux_update import start_monitor
-            start_monitor(installation, arguments)
-        except (OSError, ValueError, RuntimeError):
-            # Offline/disabled/broken update checks must never block starting.
-            pass
     if process_wrapper:
         if not arguments:
             raise RuntimeError("process wrapper requires a Claude binary and its arguments")
@@ -74,6 +67,19 @@ def main(process_wrapper=False):
     env.setdefault("TMPDIR", str(root / "tmp"))
     env.setdefault("CLAUDE_CODE_TMPDIR", env["TMPDIR"])
     Path(env["CLAUDE_CODE_TMPDIR"]).mkdir(parents=True, exist_ok=True, mode=0o700)
+    if native_execution and (root / "runtime.json").is_file():
+        record = json.loads((root / "runtime.json").read_text())
+        if record.get("privacy_mode") == "optional-off" and arguments[1:] not in (
+                ["--version"], ["-v"], ["--help"], ["-h"]):
+            from termux_request_settings import prepare
+            prepare(arguments, env, Path.cwd())
+    if not process_wrapper:
+        try:
+            from termux_update import start_monitor
+            start_monitor(installation, sys.argv[1:])
+        except (OSError, ValueError, RuntimeError):
+            # Offline/disabled/broken update checks must never block starting.
+            pass
     proxy = None
     try:
         # Drop a proxy owned by an old parent, including when upgrading from 1.0.
@@ -125,11 +131,6 @@ def main(process_wrapper=False):
             # process. A Bionic library handles the reverse boundary in tools.
             env.pop("LD_PRELOAD", None)
             env.pop("LD_LIBRARY_PATH", None)
-            if (root / "runtime.json").is_file():
-                record = json.loads((root / "runtime.json").read_text())
-                if record.get("privacy_mode") == "optional-off":
-                    from termux_request_settings import prepare
-                    prepare(arguments, env)
             os.execve(str(root / "claude"), arguments, env)
         os.execve(str(root / "claude-dispatch"), arguments, env)
     finally:

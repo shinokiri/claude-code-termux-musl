@@ -1,5 +1,8 @@
 # Claude Code 2.1.358 在 Termux 中会发出什么
 
+> 本文记录适配器 1.8.2。1.9.0 增加了[启动保护](privacy.md#启动保护)，
+> 自定义网关和配置了 Git 远端的 AOT 保护会话有新行为。下文的原始观测用作历史对照。
+
 2026-12-28 在 Android ARM64 Termux 上，用真实的 Linux musl CLI 和本地模拟接收器，
 复核了 [LiteLoaderCC 报告第三章](https://github.com/LiteLoaderCC/claude-risk-control-report)
 涉及的模型请求、可选事件、环境信息与自定义网关。报告中的桌面应用和 Android APK
@@ -120,7 +123,7 @@ CLAUDE_CODE_DISABLE_GIT_INSTRUCTIONS=1 CLAUDE_CODE_DISABLE_FEATURE_FLAGS=1 claud
 
 这条命令在测试中停止了功能查询。模拟 OAuth 场景仍有模型、设置、策略和启动请求。
 [官方环境变量说明](https://code.claude.com/docs/en/env-vars)指出关闭功能查询会影响
-Remote Control 等功能。本适配器保留默认功能分配，未为用户永久设置这两个变量。
+Remote Control 等功能。1.8.2 保留默认功能分配，未为用户永久设置这两个变量。
 `--bare` 也保留了工作目录和设备、会话标识，且有[独立的登录和工具限制](https://code.claude.com/docs/en/headless)。
 
 ## 设备标识的证据边界

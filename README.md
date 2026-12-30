@@ -4,15 +4,15 @@
 的设备适配分支，基线为 `efd767cacdfdfccbfc94bc5b5628149f0d44a4d3`。
 使用 Anthropic 官方 `linux-arm64-musl` 二进制，在 Termux 中直接执行，无需 PRoot 或 glibc。
 
-**适配器 1.8.2 默认使用进程内执行与 Android DNS 兼容层。** ELF 自动加载兼容库，
+**适配器 1.9.0 默认使用进程内执行与 Android DNS 兼容层。** ELF 自动加载兼容库，
 Claude 自启动和 Termux 工具之间的运行库切换由原生层完成。日常运行无需 Shell/进程包装器、
 本地 HTTP 代理或 JavaScript API 补丁。详见[执行架构与边界](docs/native-execution.md)。
 
-**1.8.2 支持 [Claude Code 2.1.358](https://github.com/anthropics/claude-code/releases/tag/v2.1.358) / Bun 1.5.0。**
+**1.9.0 支持 [Claude Code 2.1.358](https://github.com/anthropics/claude-code/releases/tag/v2.1.358) / Bun 1.5.0。**
 已有 2.1.346 和 2.1.354 用户可直接执行 `claude update`。这三个版本使用预编译应用代码（AOT），
 不加载旧版 JavaScript 预加载脚本。安装器分别校验官方 ARM64 musl 包和对应的隐私档案，
 按选定模式在本机准备一份程序。验收期间从候选程序生成临时对照，退出验收时随即清理。
-[2.1.358 验证记录](docs/audits/2.1.358-privacy-update.json)说明了本次改动、实测范围和限制。
+[2.1.358 档案复核](docs/audits/2.1.358-privacy-update.json)列出程序摘要和已验证的可选上报入口。
 
 已有安装沿用原来的偏好。新安装默认使用 `standard`，如需关闭已确认的可选上报，
 请在安装时使用 `./install.sh --privacy optional-off`。**2.1.346、2.1.354 和 2.1.358 的模式随安装确定**。
@@ -20,14 +20,22 @@ Claude 自启动和 Termux 工具之间的运行库切换由原生层完成。�
 环境变量和管理命令无法让同一份程序临时采用相反模式。
 
 `optional-off` 处理已核对的事件、错误、OpenTelemetry、项目分析、缓存诊断和原始 API 内容记录等入口。
-适配器保留远程功能开关查询、常规提示缓存、工具耗时和业务通信。安装器不替用户设置遥测总开关。
+适配器保留常规提示缓存、工具耗时和业务通信。安装器不替用户设置遥测总开关。
 请求中仍可能携带提示词、工具结果、账户及会话标识。详见[隐私控制与边界](docs/privacy.md)
 及[工具耗时的取舍](docs/tool-timing.md)。旧版实现见[2.1.335 复核记录](docs/audits/2.1.335-privacy-update.json)
 和[2.1.330 复核记录](docs/audits/2.1.330-privacy-update.json)。
 
-**关闭可选上报后，模型请求仍可能包含敏感信息。** 在 2.1.358 的模拟登录和真实 CLI 测试中，
-首条请求包含工作目录、Git 状态、最近五条提交标题和测试账号邮箱。功能查询还可能携带
-自定义网关的主机名和端口。详见[请求字段和隐私开关实测](docs/cli-privacy-2.1.358.md)。
+**1.9.0 在 AOT 的 `optional-off` 入口增加两项启动保护，保留 Auto 审批。**
+
+- 使用自定义网关时，请在启动 Claude 前从 Shell、用户设置或显式 `--settings` 指定同一个
+  `ANTHROPIC_BASE_URL`。如果只有项目指定了自定义地址，或各来源地址冲突，启动器会在联网前停止。
+- 检测到 Git 远端时，限制客户端自动读取远端地址与所选远端别名。仓库配置保持原样。
+  通过 Bash 运行的 Git 命令仍能读取远端，命令结果可能随对话发送。
+- 自定义网关或带远端的仓库会按会话关闭远程功能查询，Remote Control 等依赖功能会受影响。
+  普通直连且没有远端时，沿用原有功能设置。详见[启动保护与实测](docs/privacy.md#启动保护)。
+
+工作目录、Git 状态、最近的提交标题和登录邮箱仍可能进入模型上下文。
+[早期版本的请求实测](docs/cli-privacy-2.1.358.md)说明了这些字段的来源。
 
 此前 OTel 双路径与独立功能开关对照见[2.1.321 记录](docs/audits/2.1.321-privacy-update.json)；
 此前 OTel 属性复核见[2.1.317 记录](docs/audits/2.1.317-privacy-update.json)；第一方 `Bun.FetchSession`
@@ -205,6 +213,7 @@ WebSocket 继续由官方运行时处理。它不替代手机的 VPN，不拦截
 ## 开发与验收
 
 AOT 版本可执行 `python3 tests/test-aot.py` 核对档案、安装偏好和请求设置。
+`python3 tests/test-route.py` 在隔离的本地仓库中检查网关来源、工作树和权限设置。
 已安装的版本通过 `claude-termux-manage test` 重跑设备验收，包含临时的相反模式对照。
 下方使用 2.1.296 演示旧版调试流程，依赖 JavaScript 预加载的探针限于支持该接口的程序。
 

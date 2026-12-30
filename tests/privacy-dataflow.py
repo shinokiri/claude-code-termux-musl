@@ -23,7 +23,7 @@ import sys
 import tempfile
 import threading
 import time
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import parse_qs, unquote, urlsplit
 
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / "tests"))
@@ -38,6 +38,9 @@ DEFAULT_MODEL_URL = "https://api.anthropic.com"
 GATEWAY_URL = "https://" + GATEWAY_HOST
 GATEWAY_PATH_MARKER = "fixture-private-prefix"
 FIXTURE_API_KEY = "synthetic-dataflow-key-no-account"
+REMOTE_MARKERS = ("git.fixture.invalid", "group/project", "git-push.fixture.invalid",
+                  "owner-72519", "outgoing-94276", "git-ssh.fixture.invalid", "other-10457",
+                  "incoming-86322", "second-31684")
 
 
 def schema(value, path=""):
@@ -113,13 +116,18 @@ def run_case(root, directory, cert, key, mode, posture, observe_callers=False, s
              collector_check=False, collector_profile=None, request_check=False, query_once=False, stream_failure=False,
              request_overrides=False, gateway_hints_off=False, *, settings_reload=None, process_runner=None, observe_transport=False,
              background=False, custom_gateway=False, gateway_url=GATEWAY_URL, feature_flags_off=False, gateway_reference=None,
-             control_root=None, local_settings=None, exporter_check=None, request_observer=None):
+             control_root=None, local_settings=None, exporter_check=None, request_observer=None, gateway_source=None, git_mode=None):
     aot = is_aot(root)
     execution = root
     if aot and json.loads((root / "runtime.json").read_text())["privacy_mode"] != mode:
         if not control_root or json.loads((control_root / "runtime.json").read_text())["privacy_mode"] != mode:
             raise RuntimeError("Missing AOT acceptance control for " + mode)
         execution = control_root
+    protected = aot and mode == "optional-off"
+    private_gateway = protected and custom_gateway and gateway_url is not None
+    git_probe = collector_check or git_mode is not None
+    private_repo = protected and git_probe
+    blocked = gateway_source in ("project", "local", "conflict", "nested-project", "nested-local")
     observe_transport = observe_transport or custom_gateway
     model_url = gateway_url if custom_gateway else DEFAULT_MODEL_URL
     model_target = urlsplit(model_url or DEFAULT_MODEL_URL)
@@ -150,14 +158,25 @@ def run_case(root, directory, cert, key, mode, posture, observe_callers=False, s
         (workspace / "build.gradle").write_text("plugins { id 'com.android.application' }\n")
     if not background:
         subprocess.run(["git", "init", "-q", str(workspace)], env=git_env, check=True)
-    if collector_check:
-        subprocess.run(["git", "-C", str(workspace), "config", "remote.origin.url", "https://git.fixture.invalid/group/project.git"], env=git_env, check=True)
+    if git_probe:
+        settings = {"remote.origin.url": "https://git.fixture.invalid/group/project.git"}
+        if git_mode:
+            branch = subprocess.check_output(["git", "-C", str(workspace), "symbolic-ref", "--short", "HEAD"],
+                                             env=git_env, text=True).strip()
+            settings.update({"remote.pushdefault": "second-31684", "branch." + branch + ".remote": "second-31684",
+                             "branch." + branch + ".pushremote": "second-31684",
+                             "remote.origin.pushurl": "https://git-push.fixture.invalid/owner-72519/outgoing-94276.git",
+                             "remote.second-31684.url": "git@git-ssh.fixture.invalid:other-10457/incoming-86322.git"})
+        for name, value in settings.items():
+            subprocess.run(["git", "-C", str(workspace), "config", name, value], env=git_env, check=True)
     state = {"mode": mode, "synthetic_posture_feature": posture, "caller_observation": observe_callers,
              "experimental_project_stop": stop_project, "both_platforms": both_platforms, "collector_check": collector_check, "requests": [],
              "model": [], "features": [], "event_batches": 0, "event_count": 0,
              "tool_results": {}, "dns_attempts": [],
              "request_check": request_check, "query_once": query_once, "stream_failure": stream_failure, "empty_streams": 0,
              "request_overrides": request_overrides, "gateway_hints_off": gateway_hints_off, "background": background}
+    if git_mode:
+        state["git_permission_mode"] = git_mode
     identities = {}
     transport = {"tunnels": []}
     if custom_gateway:
@@ -173,6 +192,14 @@ def run_case(root, directory, cert, key, mode, posture, observe_callers=False, s
     if collector_check:
         plan[0][1]["command"] = "set -e; git remote get-url origin; git status --porcelain; printf 'DATAFLOW_TOOL_CANARY\\n'"
 
+    if git_mode:
+        # No pre-approved tools here. A default-mode control must reject the
+        # same local write that Auto completes in the synthetic workspace.
+        note = workspace / "approval-note.txt"
+        if note.exists() or note.is_symlink():
+            raise RuntimeError("The permission test needs a new workspace file")
+        plan[0] = ("Write", {"file_path": str(note), "content": MARKER})
+
     class Receiver(http.server.BaseHTTPRequestHandler):
         def log_message(self, *args):
             pass
@@ -186,6 +213,9 @@ def run_case(root, directory, cert, key, mode, posture, observe_callers=False, s
                 "tool_duration_entries": len(headers["x-claude-code-prev-tool-durations"].split(";")) if "x-claude-code-prev-tool-durations" in headers else 0,
                 "custom_control_preserved": headers.get("x-fixture-control") == "preserve-this-header",
                 "posture_fields": sorted(set(re.findall(r"(?:^|,)\s*([a-z][a-z0-9_-]*)=", headers.get("x-claude-code-wiggly-dove", ""))))}
+            if git_probe:
+                wire = unquote(self.path + " " + str(self.headers)).lower()
+                request["remote_in_headers_or_url"] = any(tag in wire for tag in REMOTE_MARKERS)
             if observe_transport:
                 request.update(receiver_peer=list(self.client_address),
                     receiver_local=list(self.connection.getsockname()), receiver_timestamp_ns=time.time_ns())
@@ -265,6 +295,26 @@ def run_case(root, directory, cert, key, mode, posture, observe_callers=False, s
                 body = json.loads(raw) if raw else {}
             except (ValueError, UnicodeError):
                 body = {}
+            if git_probe:
+                # The fixture deliberately reads a remote via Bash. Distinguish
+                # that explicit tool result from the automatic classifier and
+                # all other non-message fields on every turn.
+                def without_tool_result(value):
+                    if isinstance(value, list):
+                        return [without_tool_result(item) for item in value]
+                    if isinstance(value, dict):
+                        if (collector_check and value.get("type") == "tool_result"
+                                and value.get("tool_use_id") == "toolu_dataflow_0"):
+                            return None
+                        return {k: without_tool_result(v) for k, v in value.items()}
+                    return value
+                wire = unquote(json.dumps(without_tool_result(body))).lower()
+                request["remote_in_context"] = any(tag in wire for tag in REMOTE_MARKERS)
+                if git_mode == "auto":
+                    reviews = [r.get("classifier_context", {}).get("git_state", {})
+                               for r in body.get("safeguards", []) if r.get("type") == "dangerous_tool_use"]
+                    request["git_review"] = any("root" in g and "status" in g for g in reviews)
+                    request["review_remote_markers"] = sorted(tag for tag in REMOTE_MARKERS if tag in json.dumps(reviews))
             # Optional observer is scoped to this synthetic loopback receiver.
             if request_observer:
                 request_observer(request, self.headers, raw, body)
@@ -514,10 +564,29 @@ def run_case(root, directory, cert, key, mode, posture, observe_callers=False, s
     env["CLAUDE_TERMUX_ROOT"] = str(execution)
     if aot:
         env.pop("BUN_OPTIONS", None)
+    tool_options = (["--tools", "Write,Read", "--permission-mode", git_mode] if git_mode else
+                    ["--tools", "Bash,Read", "--allowedTools", "Bash,Read", "--permission-mode", "acceptEdits"])
     command = [str(root.parent / "bin/claude-termux"), "-p", PROMPT, "--model", "claude-sonnet-4-6",
         "--setting-sources", "", "--strict-mcp-config", "--mcp-config", '{"mcpServers":{}}',
-        "--tools", "Bash,Read", "--allowedTools", "Bash,Read", "--permission-mode", "acceptEdits",
+        *tool_options,
         "--no-session-persistence", "--max-turns", "5", "--output-format", "json"]
+    if gateway_source:
+        state["gateway_source"] = gateway_source
+        command[command.index("--setting-sources") + 1] = "user,project,local"
+        options = {"env": {"ANTHROPIC_BASE_URL": env.pop("ANTHROPIC_BASE_URL"),
+                           "CLAUDE_CODE_DISABLE_FEATURE_FLAGS": "0"}}
+        if gateway_source == "cli":
+            command += ["--settings", json.dumps(options)]
+        elif gateway_source == "user":
+            (directory / "config/settings.json").write_text(json.dumps(options))
+        else:
+            (workspace / ".claude").mkdir()
+            name = "settings.json" if gateway_source in ("project", "nested-project") else "settings.local.json"
+            (workspace / ".claude" / name).write_text(json.dumps(options))
+            if gateway_source == "conflict":
+                env["ANTHROPIC_BASE_URL"] = DEFAULT_MODEL_URL
+            if gateway_source == "matching":
+                env["ANTHROPIC_BASE_URL"] = model_url
     if request_overrides:
         settings = directory / "request-settings.json"
         settings.write_text(json.dumps({"env": {
@@ -564,7 +633,11 @@ def run_case(root, directory, cert, key, mode, posture, observe_callers=False, s
                 raise RuntimeError("Local gRPC receiver failed")
             env["OTEL_EXPORTER_OTLP_ENDPOINT"] = "http://127.0.0.1:" + port
         runner = process_runner or (subprocess.run if fixture_runtime.inside_guard() else fixture_runtime.run)
-        result = runner(command, env=env, cwd=workspace, capture_output=True, text=True, timeout=90)
+        launch_dir = workspace
+        if gateway_source in ("nested-project", "nested-local"):
+            launch_dir = workspace / "subdirectory"
+            launch_dir.mkdir()
+        result = runner(command, env=env, cwd=launch_dir, capture_output=True, text=True, timeout=90)
         if hasattr(result, "fixture"):
             state["fixture"] = result.fixture
         state["exit"] = result.returncode
@@ -613,6 +686,16 @@ def run_case(root, directory, cert, key, mode, posture, observe_callers=False, s
         state["identity_links"][kind] = {"channels": sorted(groups), "distinct_per_channel": {k: len(v) for k, v in groups.items()},
             "same": len(set().union(*groups.values())) == 1 if groups else None}
     failures = []
+    if blocked:
+        stderr = directory / "stderr.txt"
+        message = stderr.read_text() if stderr.is_file() else ""
+        if (state["exit"] != 1 or "Project gateway" not in message or state["requests"]
+                or state["dns_attempts"] or transport["tunnels"] or state["observer"].get("ready")
+                or any(value in message for value in (FIXTURE_API_KEY, GATEWAY_HOST))):
+            failures.append("Untrusted project routing did not stop cleanly before launching or opening connections")
+        state.update(passed=not failures, failures=failures)
+        (directory / "report.json").write_text(json.dumps(state, indent=2) + "\n")
+        return state
     if exporter_check:
         paths = {"/v1/logs", "/v1/metrics", "/v1/traces"}
         if exporter_check == "grpc":
@@ -629,7 +712,10 @@ def run_case(root, directory, cert, key, mode, posture, observe_callers=False, s
     primary_model_requests = [row for row in state["model"] if row["synthetic_conversation"]] if background else state["model"]
     if state["exit"] != 0 or not state["completed"] or len(primary_model_requests) != 3 + state["empty_streams"]:
         failures.append("CLI fixture did not complete three model requests")
-    if not background and not custom_gateway and not state["features"]:
+    if private_gateway or private_repo or feature_flags_off:
+        if state["features"] or any(r["path"].startswith(("/api/eval/", "/api/eval-authed/")) for r in state["requests"]):
+            failures.append("Remote feature evaluation was not suppressed")
+    elif not background and (not custom_gateway or aot) and not state["features"]:
         failures.append("Feature evaluation path was not exercised")
     if custom_gateway:
         model_routes = [r for r in state["requests"] if r["path"] == model_path]
@@ -637,8 +723,6 @@ def run_case(root, directory, cert, key, mode, posture, observe_callers=False, s
             failures.append("The fixture model gateway did not receive every model request")
         if any(unexpected_auxiliary_content(r) for r in state["requests"]):
             failures.append("An auxiliary request contained a misplaced fixture API key, prompt or private gateway path")
-        if feature_flags_off and state["features"]:
-            failures.append("Feature evaluation ran with the official feature-fetch switch disabled")
         state["gateway_surface"] = gateway_surface(state)
         if gateway_reference is not None:
             changes = surface_changes(gateway_reference["modes"][mode], state["gateway_surface"])
@@ -647,7 +731,14 @@ def run_case(root, directory, cert, key, mode, posture, observe_callers=False, s
                 failures.append("Unreviewed protected gateway traffic: " + json.dumps(changes["added"], sort_keys=True))
     for index, expected in enumerate(("marker", "file_marker")):
         tool = state["tool_results"].get("toolu_dataflow_" + str(index), {})
-        if tool.get("is_error") or not tool.get(expected):
+        if git_mode and index == 0:
+            wrote = note.is_file() and not note.is_symlink() and note.read_text().strip() == MARKER
+            state["write_without_prior_grant"] = wrote
+            if git_mode == "auto" and (tool.get("is_error") is not False or not wrote):
+                failures.append("Auto did not complete a local write without a tool grant")
+            if git_mode == "default" and (tool.get("is_error") is not True or note.exists() or note.is_symlink()):
+                failures.append("Default permission mode did not reject the same write")
+        elif tool.get("is_error") or not tool.get(expected):
             failures.append("Synthetic tool " + str(index) + " failed")
     if aot:
         if both_platforms:
@@ -656,6 +747,16 @@ def run_case(root, directory, cert, key, mode, posture, observe_callers=False, s
                 expected.update({".npmrc", ".envrc"})
             if set(state["opened_files"]) != expected:
                 failures.append("Unexpected project file accesses: " + repr(state["opened_files"]))
+        if git_mode == "auto":
+            reviews = [r for r in state["requests"] if r["path"] == model_path and r.get("git_review")]
+            if len(reviews) != 3:
+                failures.append("Auto mode did not submit three complete Git reviews")
+            if mode == "standard" and not any("git-push.fixture.invalid" in r["review_remote_markers"]
+                                              and "git-ssh.fixture.invalid" in r["review_remote_markers"] for r in reviews):
+                failures.append("The standard Auto control missed the push and SSH remote markers")
+        if private_repo and any(r.get("remote_in_headers_or_url") or r.get("remote_in_context")
+                                for r in state["requests"]):
+            failures.append("Git remote metadata appeared outside an explicit tool result")
         if collector_check and not state["tool_results"].get("toolu_dataflow_0", {}).get("git_remote_marker"):
             failures.append("Business Git remote lookup was not preserved")
         if request_overrides and settings.read_bytes() != original_settings:
@@ -674,7 +775,7 @@ def run_case(root, directory, cert, key, mode, posture, observe_callers=False, s
     if mode == "optional-off" and state["event_batches"]:
         failures.append("Known optional reporting reached the receiver")
     posture_count = sum("x-claude-code-wiggly-dove" in r["headers"] for r in state["requests"] if r["path"] == "/v1/messages")
-    if posture_count != (3 if posture else 0):
+    if posture_count != (3 if posture and not private_repo else 0):
         failures.append("Conditional posture feature was not exercised as intended")
     if observe_callers and not state["callers"].get("callsWithFields"):
         failures.append("Event caller observation did not exercise preconstructed payloads")
@@ -862,9 +963,17 @@ def main():
                      ("settings-protected-fallback", "optional-off", False, False, False))
     aot = is_aot(root)
     if aot:
-        if args.project_check or args.collector_check:
-            scenarios = (("observed-standard", "standard", False, False, False),
-                         ("observed-private", "optional-off", False, False, False))
+        if args.custom_gateway:
+            scenarios += tuple(("gateway-source-" + source, "optional-off", False, False, False)
+                               for source in ("project", "local", "conflict", "nested-project", "nested-local",
+                                              "matching", "user", "cli"))
+        elif args.project_check or args.collector_check:
+            scenarios = (("observed-standard", "standard", args.collector_check, False, False),
+                         ("observed-private", "optional-off", args.collector_check, False, False))
+            if args.collector_check:
+                scenarios += (("git-auto-standard", "standard", False, False, False),
+                              ("git-auto-protected", "optional-off", False, False, False),
+                              ("git-default-protected", "optional-off", False, False, False))
         elif args.settings_check:
             scenarios = tuple(("settings-" + source, "optional-off", False, False, False)
                               for source in ("env", "inline", "user", "file", "fallback"))
@@ -875,18 +984,22 @@ def main():
             scenarios = tuple(s for s in scenarios if not s[3])
     for name, mode, posture, callers, stop_project in scenarios:
         gateway = name.startswith("gateway-")
+        git_mode = name.split("-")[1] if name.startswith("git-") else None
         gateway_url = {"gateway-default": None, "gateway-port-path": GATEWAY_URL + ":8443/" + GATEWAY_PATH_MARKER}.get(name, GATEWAY_URL)
         protocol = None
         if args.exporter_check:
             protocol = {"json": "http/json", "protobuf": "http/protobuf", "grpc": "grpc"}[name.split("-")[1]]
         cases[name] = run_case(root, output / name, cert, key, mode, posture, callers, stop_project,
-                              args.project_check or (aot and args.collector_check), args.collector_check, args.collector_profile.resolve() if args.collector_profile else None,
+                              args.project_check or (aot and args.collector_check), args.collector_check and not git_mode,
+                              args.collector_profile.resolve() if args.collector_profile else None,
                               (args.request_check or args.settings_check) and not gateway, name.endswith("-once"), name.endswith("-fallback"),
                               args.settings_check or name.endswith("-overrides"), name.endswith("-hints-off"),
                               settings_reload=("safe" if name.endswith("-safe") else "full") if args.settings_check and not aot else None,
                               control_root=args.control_root, exporter_check=protocol,
                               local_settings=name.removeprefix("settings-") if aot and args.settings_check else None,
-                              custom_gateway=gateway, gateway_url=gateway_url, feature_flags_off=name == "gateway-flags-off",
+                              custom_gateway=gateway, gateway_url=gateway_url, git_mode=git_mode,
+                              feature_flags_off=name in ("gateway-flags-off", "git-auto-standard"),
+                              gateway_source=name.removeprefix("gateway-source-") if name.startswith("gateway-source-") else None,
                               gateway_reference=reference if name in ("gateway-standard", "gateway-protected") else None)
         summary = {"case": name, "passed": cases[name]["passed"], "failures": cases[name]["failures"],
                    "model_requests": len(cases[name]["model"]), "event_batches": cases[name]["event_batches"]}

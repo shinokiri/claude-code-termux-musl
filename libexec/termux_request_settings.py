@@ -1,9 +1,11 @@
-"""Remove explicit cache diagnostics from local request overrides for Bun AOT."""
+"""Prepare startup routing and remove optional cache diagnostics for protected AOT releases."""
 import json
 import os
 from pathlib import Path
 import stat
 import tempfile
+
+from termux_route import BASE, DISABLE_FLAGS, MAX_SETTINGS, gateway_policy, project_files, workspace_policy
 
 DIAGNOSIS = "cache-diagnosis-2026-04-07"
 BODY = "CLAUDE_CODE_EXTRA_BODY"
@@ -75,35 +77,59 @@ def overrides(data):
     return result
 
 
-def settings_object(raw):
+def settings_object(raw, *, explicit=False):
     try:
         obj = json.loads(raw)
-    except ValueError:
+    except (ValueError, RecursionError):
+        if explicit:
+            raise RuntimeError("Cannot safely merge --settings. Supply a JSON object.") from None
+        if BASE in raw or "\\u" in raw:
+            raise RuntimeError("Cannot safely resolve gateway settings. Check the JSON configuration.") from None
         if DIAGNOSIS in raw or (BODY in raw and "diagnostics" in raw):
             raise RuntimeError("Cannot safely read request overrides in Claude settings")
         return {}
+    if explicit and (not isinstance(obj, dict) or not isinstance(obj.get("env", {}), dict)):
+        raise RuntimeError("Expected a JSON object with an optional env object in --settings.")
     return obj if isinstance(obj, dict) else {}
 
 
 def read_settings(path):
     # Do not consume a FIFO, console, or stream that belongs to Claude.
-    if not path.is_file():
+    try:
+        if not stat.S_ISREG(path.stat().st_mode):
+            return None
+    except FileNotFoundError:
         return None
     fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK | os.O_NOCTTY)
     with os.fdopen(fd, encoding="utf-8-sig") as stream:
         if not stat.S_ISREG(os.fstat(fd).st_mode):
             return None
         try:
-            return stream.read()
+            text = stream.read(MAX_SETTINGS + 1)
+            if len(text.encode("utf-8")) > MAX_SETTINGS:
+                raise RuntimeError("Settings file exceeds the Claude Code size limit (2 MiB)")
+            return text
         except UnicodeError:
             raise RuntimeError("Unable to read Claude settings as UTF-8") from None
+
+
+def serialized_settings(obj):
+    # Default JSON escaping keeps this ASCII. Its length is also its UTF-8 size.
+    try:
+        raw = json.dumps(obj, separators=(",", ":"), allow_nan=False)
+    except (ValueError, RecursionError):
+        raise RuntimeError("Cannot safely merge Claude settings.") from None
+    if len(raw) > MAX_SETTINGS:
+        raise RuntimeError("Merged --settings exceeds the Claude Code size limit (2 MiB)")
+    return raw
 
 
 def private_settings(obj, env):
     # Keep file-supplied values off the command line and off persistent storage.
     # Leave only a read-only descriptor open across exec.
+    raw = serialized_settings(obj).encode()
     with tempfile.TemporaryFile(dir=env["TMPDIR"]) as stream:
-        stream.write(json.dumps(obj, separators=(",", ":"), allow_nan=False).encode())
+        stream.write(raw)
         stream.flush()
         fd = os.open("/proc/self/fd/" + str(stream.fileno()), os.O_RDONLY)
     os.set_inheritable(fd, True)
@@ -112,7 +138,38 @@ def private_settings(obj, env):
     return "/proc/self/fd/" + str(fd)
 
 
-def prepare(arguments, env):
+def background_settings(arguments, selected, overlay, policy, sources):
+    """Background workers reopen settings after the launcher's FDs have closed.
+
+    A public switch may be added inline. Never move a gateway path, file
+    contents, credentials or inherited headers onto the command line.
+    """
+    switches = {DISABLE_FLAGS: "1"} if DISABLE_FLAGS in policy else {}
+    if selected:
+        index, prefix, data, existing = selected[0]
+        overlay = {k: v for k, v in overlay.items() if k not in existing}
+        if not overlay and arguments[index][len(prefix):].lstrip().startswith("{"):
+            changes = {**overrides(existing), **switches}
+            if changes:
+                data["env"] = {**existing, **changes}
+                arguments[index] = prefix + serialized_settings(data)
+            return
+        # A file without conflicting switches can be used unchanged. The
+        # process environment already has the policy from before startup.
+        conflict = switches and existing.get(DISABLE_FLAGS) != "1" and any(
+            isinstance(s, dict) and DISABLE_FLAGS in s and s[DISABLE_FLAGS] != "1" for s in sources)
+        if not overlay and not overrides(existing) and not conflict:
+            return
+    elif not overlay:
+        if switches:
+            arguments[1:1] = ["--settings", json.dumps({"env": switches}, separators=(",", ":"))]
+        return
+    raise RuntimeError("Cannot safely pass rewritten file settings to a background worker. "
+                       "Remove cache diagnostics and set CLAUDE_CODE_DISABLE_FEATURE_FLAGS=1 "
+                       "in the supplied settings file, or start a foreground session.")
+
+
+def prepare(arguments, env, cwd=None):
     """Keep the selected sources and unrelated settings, with no writes to them."""
     env.pop(DESCRIPTORS, None)
     env.update(overrides(env))
@@ -129,28 +186,51 @@ def prepare(arguments, env):
             flags.append((i + 1, ""))
         elif token.startswith("--settings="):
             flags.append((i, "--settings="))
-    # Never copy a project file or managed settings to a more privileged scope.
+    if sources is not None:
+        sources = {name.strip() for name in sources}
+    workspace, remote = workspace_policy(cwd, env) if cwd is not None else ((), False)
     user = Path(env["CLAUDE_CONFIG_DIR"]) / "settings.json"
+    trusted, selected, projects = [], [], []
     overlay = {}
     if sources is None or "user" in sources:
         content = read_settings(user)
-        if content and (BODY in content or HEADERS in content):
-            overlay = overrides(settings_object(content).get("env"))
+        if content:
+            user_env = settings_object(content).get("env")
+            trusted.append(user_env)
+            overlay = overrides(user_env)
     for index, prefix in flags:
         value = arguments[index][len(prefix):]
         inline = value.lstrip().startswith("{")
         raw = value if inline else read_settings(Path(value))
         if raw is None:
             continue
-        data = settings_object(raw)
+        data = settings_object(raw, explicit=True)
         existing = data.get("env", {})
-        if not isinstance(existing, dict):
-            continue
+        trusted.append(existing)
+        selected.append((index, prefix, data, existing))
+    for path in project_files(workspace, sources, user):
+        content = read_settings(path)
+        if content:
+            projects.append(settings_object(content).get("env"))
+    policy = gateway_policy(env, trusted, projects)
+    if remote:
+        # The conditional provenance header can be assigned independently
+        # of the session's permission mode.
+        policy[DISABLE_FLAGS] = "1"
+    if policy and (len(flags) != len(selected) or len(flags) > 1):
+        raise RuntimeError("Protected startup requires a single readable --settings object when supplied.")
+    env.update(policy)
+    if any(arg in ("--bg", "--background") for arg in arguments[1:end]):
+        background_settings(arguments, selected, overlay, policy, [*trusted, *projects])
+        return
+    for index, prefix, data, existing in selected:
         changes = {k: v for k, v in overlay.items() if k not in existing}
         changes.update(overrides(existing))
-        if not changes:
-            continue
-        data["env"] = {**existing, **changes}
-        arguments[index] = prefix + private_settings(data, env)
-    if overlay and not flags:
-        arguments[end:end] = ["--settings", private_settings({"env": overlay}, env)]
+        changes.update(policy)
+        if changes:
+            data["env"] = {**existing, **changes}
+            arguments[index] = prefix + private_settings(data, env)
+    if (overlay or policy) and not flags:
+        # --settings is a root option. Subcommands such as auth status and
+        # mcp list reject it if appended after the subcommand.
+        arguments[1:1] = ["--settings", private_settings({"env": {**overlay, **policy}}, env)]

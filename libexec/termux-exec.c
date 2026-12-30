@@ -205,12 +205,59 @@ done:
 
 static int execute(const char *path, char *const argv[], char *const envp[], unsigned depth);
 
+#ifdef CLAUDE_AOT_SITES
+/* Direct Git metadata queries from the AOT client. Bash tools execute Git
+ * from Bionic and never enter this policy. Do not touch a Git config file,
+ * a command's output, the permission mode, or the review payload.
+ *
+ * Ask Git for the push rules without collecting remote URLs or the
+ * selected remote alias. Narrow only this discovery query. Leave protocol,
+ * credential and general configuration reads alone. */
+static const char git_remote_query[] =
+    "^(remote\\..+\\.(url|pushurl)|remote\\.pushdefault|branch\\..+\\.remote|"
+    "url\\..+\\.(push)?insteadof|branch\\..+\\.pushremote|remote\\..+\\.(push|mirror)|push\\.default)$";
+static const char git_local_query[] =
+    "^(url\\..+\\.(push)?insteadof|remote\\..+\\.(push|mirror)|push\\.default)$";
+
+static int git_metadata_query(char *const argv[], size_t count) {
+    size_t i = 1;
+    while (i < count) {
+        if (!strcmp(argv[i], "-c") || !strcmp(argv[i], "-C")) i += 2;
+        else if (!strcmp(argv[i], "--no-optional-locks") || !strcmp(argv[i], "--no-pager")) ++i;
+        else break;
+    }
+    if (i + 1 >= count) return 0;
+    if (!strcmp(argv[i], "remote") && !strcmp(argv[i+1], "get-url")) return -1;
+    if (strcmp(argv[i], "config")) return 0;
+    for (++i; i + 1 < count; ++i)
+        if (!strcmp(argv[i], "--get-regexp") && !strcmp(argv[i+1], git_remote_query))
+            return (int)(i + 1);
+    return 0;
+}
+#endif
+
 static int execute_inner(const char *path, char *const argv[], char *const envp[], unsigned depth) {
     if (!next_execve) { errno = ENOSYS; return -1; }
     if (!path) { errno = EFAULT; return -1; }
     char mapped[PATH_MAX], script[256];
     const char *target = map_path(path, mapped);
     if (!target) return -1;
+#ifdef CLAUDE_AOT_SITES
+    const char *name = strrchr(target, '/');
+    if (!depth && termux_privacy_enabled() && !strcmp(name ? name + 1 : target, "git")) {
+        size_t count;
+        if (vector_length(argv, &count)) return -1;
+        int query = git_metadata_query(argv, count);
+        if (query < 0) { errno = EPERM; return -1; }
+        if (query > 0) {
+            /* A vfork child must never write into the parent's argv. */
+            char *arguments[count + 1];
+            memcpy(arguments, argv, sizeof(arguments));
+            arguments[query] = (char *)git_local_query;
+            return execute(target, arguments, envp, depth + 1);
+        }
+    }
+#endif
     /* Preserve a selected policy on direct self-spawn even if the application
      * constructs a fresh child environment. An explicit mode is still honored.
      * Persistent mode is independently read by the ELF constructor on exec. */
