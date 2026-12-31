@@ -1,12 +1,12 @@
 {
   "schema": 2,
-  "policy_revision": 10,
+  "policy_revision": 11,
   "claude": "2.1.358",
   "bun": "1.5.0",
   "runtime": "aot-arm64-v1",
   "original_sha256": "a2230d0f55f27861ab333ed08f6ca78b995e67e7834e4de0f19c07c3f909ae96",
   "code_sha256": "30c11a9af5743d3bfbd94c02e75a96a2137e4127265a9d46e7cdb12b7f0b6cec",
-  "optional_code_sha256": "2994f07be1b906d02a0727004a06f9ce624ba3000648ad4674da6f01019f788d",
+  "optional_code_sha256": "69434dd9375b93283effc93f33482fb21660b770019aeb83a6425fd62f669987",
   "function_reference": "byte offset from start of application code",
   "sites": {
     "fileCount": [
@@ -279,6 +279,14 @@
         "offset": 57459268,
         "before": "864b2f97",
         "after": "58000014"
+      }
+    ],
+    "headerGitOrigin": [
+      {
+        "function": 70203428,
+        "offset": 70204412,
+        "before": "4dfeff97",
+        "after": "400180d2"
       }
     ]
   }

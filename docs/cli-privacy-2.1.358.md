@@ -1,7 +1,7 @@
 # Claude Code 2.1.358 在 Termux 中会发出什么
 
-> 本文记录适配器 1.8.2。1.9.0 增加了[启动保护](privacy.md#启动保护)，
-> 自定义网关和配置了 Git 远端的 AOT 保护会话有新行为。下文的原始观测用作历史对照。
+> 本文记录适配器 1.8.2 的历史对照。1.9.0 增加网关和 Git 保护。1.9.1 在直连时
+> 恢复原有功能查询设置，单独省略自动生成的 Git origin 字段。当前行为见[启动保护](privacy.md#启动保护)。
 
 2026-12-28 在 Android ARM64 Termux 上，用真实的 Linux musl CLI 和本地模拟接收器，
 复核了 [LiteLoaderCC 报告第三章](https://github.com/LiteLoaderCC/claude-risk-control-report)

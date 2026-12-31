@@ -32,7 +32,7 @@ class AotTests(unittest.TestCase):
         self.assertIsNone(aot.profile_for("99.0.0"))
         self.assertIsNone(aot.profile_for("../2.1.354"))
         profiles = privacy.profiles(REPO)
-        expected = {"2.1.346": 38, "2.1.354": 40, "2.1.358": 40}
+        expected = {"2.1.346": 39, "2.1.354": 41, "2.1.358": 41}
         self.assertEqual(set(expected), set(aot.IMAGES))
         for version, count in expected.items():
             with self.subTest(version=version):
@@ -117,11 +117,29 @@ class AotTests(unittest.TestCase):
             self.assertEqual(branch >> 26, 0b000101)
             self.assertEqual(last + 4 * (branch & 0x03ffffff), destination)
 
+    def test_header_origin_uses_native_missing_value_only_at_its_collection_call(self):
+        # Offsets of the header input builder, its origin call and its callee.
+        expected = {"2.1.346": (64151040, 64151960, 64150284),
+                    "2.1.354": (70192412, 70193396, 70191656),
+                    "2.1.358": (70203428, 70204412, 70202672)}
+        self.assertEqual(set(expected), set(aot.IMAGES))
+        for version, (builder, call, target) in expected.items():
+            with self.subTest(version=version):
+                profile = aot.profile_for(version)
+                self.assertEqual(profile["policy_revision"], 11)
+                site, = profile["sites"]["headerGitOrigin"]
+                self.assertEqual((site["function"], site["offset"]), (builder, call))
+                self.assertEqual(site.get("function_reference", profile.get("function_reference")),
+                                 "byte offset from start of application code")
+                branch = 0x94000000 | (((target - call) // 4) & 0x03ffffff)
+                self.assertEqual(site["before"], branch.to_bytes(4, "little").hex())
+                self.assertEqual(site["after"], "400180d2")  # mov x0, #10 (undefined)
+
     def test_358_reviewed_locations_and_changes(self):
         profile = aot.profile_for("2.1.358")
         sites = [s for group in profile["sites"].values() for s in group]
-        self.assertEqual(len({s["function"] for s in sites}), 33)
-        self.assertEqual(sum(len(bytes.fromhex(s["before"])) // 4 for s in sites), 67)
+        self.assertEqual(len({s["function"] for s in sites}), 34)
+        self.assertEqual(sum(len(bytes.fromhex(s["before"])) // 4 for s in sites), 68)
         for site in sites:
             self.assertEqual(site["function"] % 4, 0)
             self.assertLessEqual(site["function"], site["offset"])

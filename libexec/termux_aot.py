@@ -23,12 +23,12 @@ class Image(NamedTuple):
 # Offsets refer to the ELF after the interpreter and compatibility library
 # have been installed. Never infer an unreviewed build's layout from its size.
 IMAGES = MappingProxyType({
-    "2.1.346": Image("2d3880dec5fcb6d3402ecc816c1748528a9b56391997c1f12c13c3b472f2b9d1",
-                     133103616, 168350744, 38),
-    "2.1.354": Image("62cb2f1d98b3e4528feeac22686f99dae5d2de66e6d1878984c3666dd536abba",
-                     137101312, 180900784, 40),
-    "2.1.358": Image("24c447e534aa56070d8f99336af49a517c30fb472d1ba58e99dc38e76bf98947",
-                     137166848, 180959928, 40),
+    "2.1.346": Image("e9a2494c10027fb0103705b8bdaf03ee7c66066fea3f089ef1502aebef2776a3",
+                     133103616, 168350744, 39),
+    "2.1.354": Image("cc7b0928d8a882a89789371f6c86b217136393b90a995e267ee2cf71cc428403",
+                     137101312, 180900784, 41),
+    "2.1.358": Image("c29c5cb816786f3915b47f38c9f290b031bcba72a623fb823146e62ababdc9dd",
+                     137166848, 180959928, 41),
 })
 
 

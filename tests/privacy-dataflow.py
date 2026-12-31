@@ -116,7 +116,8 @@ def run_case(root, directory, cert, key, mode, posture, observe_callers=False, s
              collector_check=False, collector_profile=None, request_check=False, query_once=False, stream_failure=False,
              request_overrides=False, gateway_hints_off=False, *, settings_reload=None, process_runner=None, observe_transport=False,
              background=False, custom_gateway=False, gateway_url=GATEWAY_URL, feature_flags_off=False, gateway_reference=None,
-             control_root=None, local_settings=None, exporter_check=None, request_observer=None, gateway_source=None, git_mode=None):
+             control_root=None, local_settings=None, exporter_check=None, request_observer=None, gateway_source=None,
+             git_mode=None, git_control=None):
     aot = is_aot(root)
     execution = root
     if aot and json.loads((root / "runtime.json").read_text())["privacy_mode"] != mode:
@@ -127,6 +128,8 @@ def run_case(root, directory, cert, key, mode, posture, observe_callers=False, s
     private_gateway = protected and custom_gateway and gateway_url is not None
     git_probe = collector_check or git_mode is not None
     private_repo = protected and git_probe
+    check_origin = aot and git_probe and posture
+    header_samples = []
     blocked = gateway_source in ("project", "local", "conflict", "nested-project", "nested-local")
     observe_transport = observe_transport or custom_gateway
     model_url = gateway_url if custom_gateway else DEFAULT_MODEL_URL
@@ -216,6 +219,11 @@ def run_case(root, directory, cert, key, mode, posture, observe_callers=False, s
             if git_probe:
                 wire = unquote(self.path + " " + str(self.headers)).lower()
                 request["remote_in_headers_or_url"] = any(tag in wire for tag in REMOTE_MARKERS)
+                if check_origin and request["path"] == model_path:
+                    # Keep synthetic values in memory for the paired comparison only.
+                    header = headers.get("x-claude-code-wiggly-dove", "")
+                    parts = re.split(r",\s*(?=[a-z][a-z0-9_-]*=)", header)
+                    header_samples.append(tuple(part for part in parts if not part.startswith("jy=")))
             if observe_transport:
                 request.update(receiver_peer=list(self.client_address),
                     receiver_local=list(self.connection.getsockname()), receiver_timestamp_ns=time.time_ns())
@@ -570,6 +578,9 @@ def run_case(root, directory, cert, key, mode, posture, observe_callers=False, s
         "--setting-sources", "", "--strict-mcp-config", "--mcp-config", '{"mcpServers":{}}',
         *tool_options,
         "--no-session-persistence", "--max-turns", "5", "--output-format", "json"]
+    if check_origin:
+        debug = directory / "header-debug.log"
+        command.extend(["--debug-file", str(debug)])
     if gateway_source:
         state["gateway_source"] = gateway_source
         command[command.index("--setting-sources") + 1] = "user,project,local"
@@ -712,7 +723,7 @@ def run_case(root, directory, cert, key, mode, posture, observe_callers=False, s
     primary_model_requests = [row for row in state["model"] if row["synthetic_conversation"]] if background else state["model"]
     if state["exit"] != 0 or not state["completed"] or len(primary_model_requests) != 3 + state["empty_streams"]:
         failures.append("CLI fixture did not complete three model requests")
-    if private_gateway or private_repo or feature_flags_off:
+    if private_gateway or feature_flags_off:
         if state["features"] or any(r["path"].startswith(("/api/eval/", "/api/eval-authed/")) for r in state["requests"]):
             failures.append("Remote feature evaluation was not suppressed")
     elif not background and (not custom_gateway or aot) and not state["features"]:
@@ -747,13 +758,38 @@ def run_case(root, directory, cert, key, mode, posture, observe_callers=False, s
                 expected.update({".npmrc", ".envrc"})
             if set(state["opened_files"]) != expected:
                 failures.append("Unexpected project file accesses: " + repr(state["opened_files"]))
+        messages = [r for r in state["requests"] if r["path"] == model_path]
         if git_mode == "auto":
-            reviews = [r for r in state["requests"] if r["path"] == model_path and r.get("git_review")]
-            if len(reviews) != 3:
-                failures.append("Auto mode did not submit three complete Git reviews")
-            if mode == "standard" and not any("git-push.fixture.invalid" in r["review_remote_markers"]
-                                              and "git-ssh.fixture.invalid" in r["review_remote_markers"] for r in reviews):
+            # The synthetic receiver returns no classifier verdict. With feature
+            # fetching enabled, compare subsequent reviews with the stock client.
+            checks = [bool(r.get("git_review")) for r in messages]
+            if not checks or not checks[0] or (feature_flags_off and checks != [True] * 3):
+                failures.append("Missing Git review in the Auto fixture")
+            if feature_flags_off and mode == "standard" and not any(
+                    "git-push.fixture.invalid" in r["review_remote_markers"]
+                    and "git-ssh.fixture.invalid" in r["review_remote_markers"] for r in messages):
                 failures.append("The standard Auto control missed the push and SSH remote markers")
+        if check_origin:
+            if mode == "standard" and not all("jy" in r["posture_fields"] and r["remote_in_headers_or_url"]
+                                              for r in messages):
+                failures.append("Standard header control missed the Git origin")
+            if private_repo and any("jy" in r["posture_fields"] for r in messages):
+                failures.append("Protected header still included an automatic Git origin")
+            lines = debug.read_text(errors="replace").splitlines() if debug.is_file() else []
+            debug.unlink(missing_ok=True)
+            logged = [line for line in lines if "x-claude-code-wiggly-dove:" in line]
+            state["origin_logged"] = any("jy=" in line or any(tag in unquote(line).lower() for tag in REMOTE_MARKERS)
+                                         for line in logged)
+            if not logged or state["origin_logged"] != (mode == "standard"):
+                failures.append("Missing header log or unexpected Git origin in the log")
+            if git_control is not None:
+                observed = (header_samples, [r.get("git_review") for r in messages])
+                if mode == "standard":
+                    git_control[git_mode] = observed
+                else:
+                    state["preserved_header_and_reviews"] = git_control.get(git_mode) == observed
+                    if not state["preserved_header_and_reviews"]:
+                        failures.append("Non-origin header values or Auto review sequence changed")
         if private_repo and any(r.get("remote_in_headers_or_url") or r.get("remote_in_context")
                                 for r in state["requests"]):
             failures.append("Git remote metadata appeared outside an explicit tool result")
@@ -775,7 +811,7 @@ def run_case(root, directory, cert, key, mode, posture, observe_callers=False, s
     if mode == "optional-off" and state["event_batches"]:
         failures.append("Known optional reporting reached the receiver")
     posture_count = sum("x-claude-code-wiggly-dove" in r["headers"] for r in state["requests"] if r["path"] == "/v1/messages")
-    if posture_count != (3 if posture and not private_repo else 0):
+    if posture_count != (3 if posture else 0):
         failures.append("Conditional posture feature was not exercised as intended")
     if observe_callers and not state["callers"].get("callsWithFields"):
         failures.append("Event caller observation did not exercise preconstructed payloads")
@@ -973,7 +1009,10 @@ def main():
             if args.collector_check:
                 scenarios += (("git-auto-standard", "standard", False, False, False),
                               ("git-auto-protected", "optional-off", False, False, False),
-                              ("git-default-protected", "optional-off", False, False, False))
+                              ("git-auto-assigned-standard", "standard", True, False, False),
+                              ("git-auto-assigned-protected", "optional-off", True, False, False),
+                              ("git-default-standard", "standard", True, False, False),
+                              ("git-default-protected", "optional-off", True, False, False))
         elif args.settings_check:
             scenarios = tuple(("settings-" + source, "optional-off", False, False, False)
                               for source in ("env", "inline", "user", "file", "fallback"))
@@ -982,6 +1021,7 @@ def main():
             scenarios = tuple(s for s in scenarios if not s[0].endswith("-once"))
         elif not args.custom_gateway:
             scenarios = tuple(s for s in scenarios if not s[3])
+    git_control = {}
     for name, mode, posture, callers, stop_project in scenarios:
         gateway = name.startswith("gateway-")
         git_mode = name.split("-")[1] if name.startswith("git-") else None
@@ -998,7 +1038,8 @@ def main():
                               control_root=args.control_root, exporter_check=protocol,
                               local_settings=name.removeprefix("settings-") if aot and args.settings_check else None,
                               custom_gateway=gateway, gateway_url=gateway_url, git_mode=git_mode,
-                              feature_flags_off=name in ("gateway-flags-off", "git-auto-standard"),
+                              git_control=git_control,
+                              feature_flags_off=name in ("gateway-flags-off", "git-auto-standard", "git-auto-protected"),
                               gateway_source=name.removeprefix("gateway-source-") if name.startswith("gateway-source-") else None,
                               gateway_reference=reference if name in ("gateway-standard", "gateway-protected") else None)
         summary = {"case": name, "passed": cases[name]["passed"], "failures": cases[name]["failures"],

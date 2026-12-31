@@ -5,7 +5,7 @@ from pathlib import Path
 import stat
 import tempfile
 
-from termux_route import BASE, DISABLE_FLAGS, MAX_SETTINGS, gateway_policy, project_files, workspace_policy
+from termux_route import BASE, DISABLE_FLAGS, MAX_SETTINGS, gateway_policy, project_files, settings_roots
 
 DIAGNOSIS = "cache-diagnosis-2026-04-07"
 BODY = "CLAUDE_CODE_EXTRA_BODY"
@@ -188,7 +188,9 @@ def prepare(arguments, env, cwd=None):
             flags.append((i, "--settings="))
     if sources is not None:
         sources = {name.strip() for name in sources}
-    workspace, remote = workspace_policy(cwd, env) if cwd is not None else ((), False)
+    workspace = ()
+    if cwd is not None and (sources is None or sources.intersection({"project", "local"})):
+        workspace = settings_roots(cwd, env)
     user = Path(env["CLAUDE_CONFIG_DIR"]) / "settings.json"
     trusted, selected, projects = [], [], []
     overlay = {}
@@ -213,10 +215,6 @@ def prepare(arguments, env, cwd=None):
         if content:
             projects.append(settings_object(content).get("env"))
     policy = gateway_policy(env, trusted, projects)
-    if remote:
-        # The conditional provenance header can be assigned independently
-        # of the session's permission mode.
-        policy[DISABLE_FLAGS] = "1"
     if policy and (len(flags) != len(selected) or len(flags) > 1):
         raise RuntimeError("Protected startup requires a single readable --settings object when supplied.")
     env.update(policy)

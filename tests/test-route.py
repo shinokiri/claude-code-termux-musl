@@ -8,6 +8,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "libexec"))
 import termux_route as route
@@ -146,10 +147,9 @@ class RoutingTests(unittest.TestCase):
                  "autoMode": {"environment": ["$defaults"]},
                  "permissions": {"defaultMode": "auto", "deny": ["Read(./keys)"]}}
         env, argv, overlay = self.start("--permission-mode", "auto", "--settings", json.dumps(prefs))
-        self.assertEqual(env[OFF], "1")
-        self.assertNotIn(BASE, env)
-        self.assertEqual(overlay, {**prefs, "env": {OFF: "1", "TOKEN": SECRET}})
-        self.assertEqual(argv[1:3], ["--permission-mode", "auto"])
+        self.assertEqual(env, self.env)
+        self.assertIsNone(overlay)
+        self.assertEqual(argv, ["claude", "--permission-mode", "auto", "--settings", json.dumps(prefs)])
         self.assertEqual((self.cwd / ".git/config").read_bytes(), original)
 
     def test_git_includes_worktrees_and_nested_local_settings(self):
@@ -169,8 +169,8 @@ class RoutingTests(unittest.TestCase):
                 with self.assertRaisesRegex(RuntimeError, "Project gateway"):
                     self.start(cwd=directory)
                 env, _, data = self.start("--setting-sources", "user", cwd=directory)
-                self.assertEqual(env[OFF], "1")
-                self.assertEqual(data, {"env": {OFF: "1"}})
+                self.assertEqual(env, self.env)
+                self.assertIsNone(data)
 
     def test_ignored_root_project_url_cannot_send_from_a_subdirectory_to_default(self):
         self.git("init", "-q")
@@ -186,12 +186,38 @@ class RoutingTests(unittest.TestCase):
         self.assertEqual(overlay, {"env": {BASE: GATEWAY, OFF: "1"}})
         self.assertNotIn("TOKEN", env)
 
-    def test_redirected_git_environment_does_not_hide_physical_remote(self):
+    def test_redirected_git_environment_does_not_hide_checkout_gateway(self):
         self.git("init", "-q")
         self.git("config", "remote.origin.url", GATEWAY)
         self.env["GIT_DIR"] = str(self.home / "different")
         self.env["GIT_CEILING_DIRECTORIES"] = str(self.cwd)
-        self.assertEqual(self.start()[0][OFF], "1")
+        self.assertEqual(self.start()[0], self.env)
+        self.write(self.cwd / ".claude/settings.local.json", {BASE: GATEWAY})
+        with self.assertRaisesRegex(RuntimeError, "Project gateway"):
+            self.start()
+
+    def test_direct_git_launch_never_enumerates_remotes_or_rewrites_switches(self):
+        self.git("init", "-q")
+        self.git("config", "remote.origin.url", "https://git.fixture.invalid/group/repo.git")
+        for value in (None, "0", "1"):
+            if value is not None:
+                self.env[OFF] = value
+            for args in ((), ("--bg", "task"), ("--permission-mode", "auto"), ("--permission-mode", "plan")):
+                with mock.patch.object(route.subprocess, "run", wraps=subprocess.run) as run:
+                    env, argv, overlay = self.start(*args)
+                run.assert_called_once()
+                self.assertEqual(run.call_args.args[0][1:],
+                                 ["--no-pager", "rev-parse", "--path-format=absolute", "--git-common-dir"])
+                self.assertEqual((env, argv, overlay), (self.env, ["claude", *args], None))
+
+    def test_only_gateway_forces_feature_fetch_off_in_remote_workspace(self):
+        self.git("init", "-q")
+        self.git("config", "remote.origin.url", GATEWAY)
+        self.env.update({BASE: GATEWAY, OFF: "0"})
+        env, argv, data = self.start("--permission-mode", "auto")
+        self.assertEqual((env[BASE], env[OFF]), (GATEWAY, "1"))
+        self.assertEqual(data, {"env": {BASE: GATEWAY, OFF: "1"}})
+        self.assertEqual(argv[-2:], ["--permission-mode", "auto"])
 
     def test_injected_settings_precede_subcommands_and_keep_the_terminator(self):
         self.env[BASE] = GATEWAY
@@ -258,11 +284,14 @@ class RoutingTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "background worker"):
             self.start("--bg", "task", "--settings", str(path))
 
-    def test_remote_rejects_unmergeable_cli_sources(self):
+    def test_unmergeable_cli_sources_require_a_single_object_only_for_gateway_pinning(self):
         self.git("init", "-q")
         self.git("config", "remote.foo.url", "git@one.invalid:a/b")
         for args in (("--settings", str(self.cwd / "missing")),
                      ("--settings", "{}", "--settings", "{}")):
+            self.env.pop(BASE, None)
+            self.assertEqual(self.start(*args), (self.env, ["claude", *args], None))
+            self.env[BASE] = GATEWAY
             with self.assertRaises(RuntimeError):
                 self.start(*args)
 

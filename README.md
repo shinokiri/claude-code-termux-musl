@@ -4,15 +4,15 @@
 的设备适配分支，基线为 `efd767cacdfdfccbfc94bc5b5628149f0d44a4d3`。
 使用 Anthropic 官方 `linux-arm64-musl` 二进制，在 Termux 中直接执行，无需 PRoot 或 glibc。
 
-**适配器 1.9.0 默认使用进程内执行与 Android DNS 兼容层。** ELF 自动加载兼容库，
+**适配器 1.9.1 默认使用进程内执行与 Android DNS 兼容层。** ELF 自动加载兼容库，
 Claude 自启动和 Termux 工具之间的运行库切换由原生层完成。日常运行无需 Shell/进程包装器、
 本地 HTTP 代理或 JavaScript API 补丁。详见[执行架构与边界](docs/native-execution.md)。
 
-**1.9.0 支持 [Claude Code 2.1.358](https://github.com/anthropics/claude-code/releases/tag/v2.1.358) / Bun 1.5.0。**
+**1.9.1 支持 [Claude Code 2.1.358](https://github.com/anthropics/claude-code/releases/tag/v2.1.358) / Bun 1.5.0。**
 已有 2.1.346 和 2.1.354 用户可直接执行 `claude update`。这三个版本使用预编译应用代码（AOT），
 不加载旧版 JavaScript 预加载脚本。安装器分别校验官方 ARM64 musl 包和对应的隐私档案，
 按选定模式在本机准备一份程序。验收期间从候选程序生成临时对照，退出验收时随即清理。
-[2.1.358 档案复核](docs/audits/2.1.358-privacy-update.json)列出程序摘要和已验证的可选上报入口。
+[2.1.358 原始复核](docs/audits/2.1.358-privacy-update.json)列出初始档案。1.9.1 的补充验证见[设备验证](docs/device-validation.md)。
 
 已有安装沿用原来的偏好。新安装默认使用 `standard`，如需关闭已确认的可选上报，
 请在安装时使用 `./install.sh --privacy optional-off`。**2.1.346、2.1.354 和 2.1.358 的模式随安装确定**。
@@ -25,14 +25,11 @@ Claude 自启动和 Termux 工具之间的运行库切换由原生层完成。�
 及[工具耗时的取舍](docs/tool-timing.md)。旧版实现见[2.1.335 复核记录](docs/audits/2.1.335-privacy-update.json)
 和[2.1.330 复核记录](docs/audits/2.1.330-privacy-update.json)。
 
-**1.9.0 在 AOT 的 `optional-off` 入口增加两项启动保护，保留 Auto 审批。**
+**1.9.1 修正了带 Git 远端的仓库在 `optional-off` 下丢失远程功能查询的问题。**
 
-- 使用自定义网关时，请在启动 Claude 前从 Shell、用户设置或显式 `--settings` 指定同一个
-  `ANTHROPIC_BASE_URL`。如果只有项目指定了自定义地址，或各来源地址冲突，启动器会在联网前停止。
-- 检测到 Git 远端时，限制客户端自动读取远端地址与所选远端别名。仓库配置保持原样。
-  通过 Bash 运行的 Git 命令仍能读取远端，命令结果可能随对话发送。
-- 自定义网关或带远端的仓库会按会话关闭远程功能查询，Remote Control 等依赖功能会受影响。
-  普通直连且没有远端时，沿用原有功能设置。详见[启动保护与实测](docs/privacy.md#启动保护)。
+- 直连 Anthropic 时沿用原有功能设置。即使服务端启用条件性请求头，适配器也只省略其中自动取得的 Git origin 字段 `jy`。无需修改 Git 配置或登录设置。
+- 保留用户选择的 Auto 等权限模式，继续限制客户端为审查自动查询远端地址与所选别名。明确让 Bash 查询 Git 远端时仍能读到真实地址，结果可能随对话发送。
+- 使用自定义网关时，请从 Shell、用户设置或显式 `--settings` 指定一致的 `ANTHROPIC_BASE_URL`。仅项目指定或地址冲突时，启动器会在联网前停止。网关会话仍关闭远程功能查询，避免将网关地址发给 Anthropic。详见[启动保护与代价](docs/privacy.md#启动保护)。
 
 工作目录、Git 状态、最近的提交标题和登录邮箱仍可能进入模型上下文。
 [早期版本的请求实测](docs/cli-privacy-2.1.358.md)说明了这些字段的来源。
@@ -287,7 +284,7 @@ CLAUDE_TERMUX_DNS_MODE=http-proxy claude
 - [Anthropic 官方 npm 包](https://www.npmjs.com/package/@anthropic-ai/claude-code-linux-arm64-musl)
   由安装器下载，验证 registry 提供的 SHA-512 integrity；仓库不分发 Claude Code 程序。
   适配器修改 ELF 解释器和动态依赖元数据。2.1.358 的 `optional-off` 还在本机修改应用代码中
-  40 处与可选采集和上报有关的位置。标准模式保留原始应用代码，两个模式均校验应用代码摘要。
+  41 处经核对的位置，包括 40 处可选采集和上报控制及 1 处请求头取值。标准模式保留原始应用代码，两个模式均校验应用代码摘要。
 - [Termux exec](https://github.com/termux/termux-exec-package) 继续用于 Bionic 工具的平台执行支持。
   [官方进程包装文档](https://code.claude.com/docs/en/corporate-launcher)描述保留的旧版兼容接口。
 - musl 来自 Alpine `v3.24/main/aarch64/musl-1.2.6-r2.apk`，校验固定 SHA-256；固定摘要最初
