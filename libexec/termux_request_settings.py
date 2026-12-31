@@ -98,7 +98,8 @@ def read_settings(path):
     try:
         if not stat.S_ISREG(path.stat().st_mode):
             return None
-    except FileNotFoundError:
+    except (FileNotFoundError, NotADirectoryError):
+        # A regular file named .claude cannot contain project settings.
         return None
     fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK | os.O_NOCTTY)
     with os.fdopen(fd, encoding="utf-8-sig") as stream:
@@ -229,6 +230,7 @@ def prepare(arguments, env, cwd=None):
             data["env"] = {**existing, **changes}
             arguments[index] = prefix + private_settings(data, env)
     if (overlay or policy) and not flags:
-        # --settings is a root option. Subcommands such as auth status and
-        # mcp list reject it if appended after the subcommand.
-        arguments[1:1] = ["--settings", private_settings({"env": {**overlay, **policy}}, env)]
+        # remote-control owns its --settings option and rejects it before
+        # the verb. Other commands (auth status, mcp list) need a root option.
+        index = 2 if end > 1 and arguments[1] in ("remote-control", "rc") else 1
+        arguments[index:index] = ["--settings", private_settings({"env": {**overlay, **policy}}, env)]

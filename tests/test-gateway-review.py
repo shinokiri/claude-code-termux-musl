@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Regression controls for the synthetic gateway receiver and release comparison."""
+"""Regression controls for the synthetic gateway and Git privacy receivers."""
+import copy
 from email.message import Message
 import importlib.util
 from pathlib import Path
@@ -8,6 +9,65 @@ import unittest
 spec = importlib.util.spec_from_file_location("privacy_dataflow", Path(__file__).with_name("privacy-dataflow.py"))
 dataflow = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(dataflow)
+
+
+class GitReviewTests(unittest.TestCase):
+    def setUp(self):
+        self.host = "git.fixture.invalid"
+        self.visibility = {"origin": {"host": self.host, "remote": "group/project"},
+                           "remotes": [{"host": "git-ssh.fixture.invalid", "name": "second-31684"}],
+                           "push_remote": "second-31684", "visibility_cache": [{"host": self.host}]}
+        self.context = {"permission_mode": "auto", "git_state": {"root": ".", "status": None,
+                                                                "visibility": self.visibility}}
+        self.body = {"safeguards": [{"type": "dangerous_tool_use", "classifier_context": self.context}]}
+
+    def test_visibility_is_compared_separately_without_changing_the_observation(self):
+        original = copy.deepcopy(self.body)
+        result, values = dataflow.git_disclosures(self.body, auto=True)
+        self.assertEqual(self.body, original)
+        self.assertTrue(result["git_review"])
+        self.assertFalse(result["unexpected_remote_in_body"])
+        self.assertIn(self.host, result["review_remote_markers"])
+        self.assertIn(("origin", (("host", self.host), ("remote", "group/project"))), values)
+        self.visibility["origin"]["host"] = "changed.invalid"
+        self.assertNotEqual(values, dataflow.git_disclosures(self.body, auto=True)[1])
+
+    def test_changing_which_remote_points_to_a_host_fails_pairing(self):
+        remotes = self.visibility["remotes"]
+        remotes.append({"host": self.host, "name": "origin"})
+        old = dataflow.git_disclosures(self.body, auto=True)[1]
+        remotes.reverse()
+        self.assertEqual(old, dataflow.git_disclosures(self.body, auto=True)[1])
+        remotes[0]["host"], remotes[1]["host"] = remotes[1]["host"], remotes[0]["host"]
+        self.assertNotEqual(old, dataflow.git_disclosures(self.body, auto=True)[1])
+
+    def test_unexpected_review_types_modes_and_recipients_are_detected(self):
+        self.assertTrue(dataflow.git_disclosures(self.body)[0]["unexpected_remote_in_body"])
+        self.context["permission_mode"] = "default"
+        self.assertTrue(dataflow.git_disclosures(self.body, auto=True)[0]["unexpected_remote_in_body"])
+        self.context["permission_mode"] = "auto"
+        self.body["safeguards"][0]["type"] = "unknown"
+        self.assertTrue(dataflow.git_disclosures(self.body, auto=True)[0]["unexpected_remote_in_body"])
+
+    def test_remote_copies_outside_known_fields_fail_even_in_the_same_request(self):
+        for obj in (self.body, self.context, self.context["git_state"], self.visibility,
+                    self.visibility["origin"], self.visibility["remotes"][0]):
+            obj["extra"] = "group%2Fproject"
+            self.assertTrue(dataflow.git_disclosures(self.body, auto=True)[0]["unexpected_remote_in_body"])
+            del obj["extra"]
+        self.body["messages"] = [{"role": "user", "content": self.host}]
+        self.assertTrue(dataflow.git_disclosures(self.body, auto=True)[0]["unexpected_remote_in_body"])
+
+    def test_only_requested_bash_output_is_exempt(self):
+        block = {"type": "tool_result", "tool_use_id": "toolu_dataflow_0", "content": self.host}
+        body = {"messages": [{"role": "user", "content": [block]}]}
+        self.assertFalse(dataflow.git_disclosures(body, explicit_result=True)[0]["unexpected_remote_in_body"])
+        self.assertTrue(dataflow.git_disclosures(body)[0]["unexpected_remote_in_body"])
+        block["tool_use_id"] = "toolu_dataflow_1"
+        self.assertTrue(dataflow.git_disclosures(body, explicit_result=True)[0]["unexpected_remote_in_body"])
+        block["tool_use_id"] = "toolu_dataflow_0"
+        block["extra"] = self.host
+        self.assertTrue(dataflow.git_disclosures(body, explicit_result=True)[0]["unexpected_remote_in_body"])
 
 
 class GatewayReviewTests(unittest.TestCase):

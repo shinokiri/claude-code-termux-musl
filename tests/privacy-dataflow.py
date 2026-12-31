@@ -6,6 +6,7 @@ proof of all network egress. Reports retain field names and
 synthetic-marker/equality checks, never request bodies or identifier values.
 """
 import argparse
+import copy
 import gzip
 import hashlib
 import http.server
@@ -41,6 +42,61 @@ FIXTURE_API_KEY = "synthetic-dataflow-key-no-account"
 REMOTE_MARKERS = ("git.fixture.invalid", "group/project", "git-push.fixture.invalid",
                   "owner-72519", "outgoing-94276", "git-ssh.fixture.invalid", "other-10457",
                   "incoming-86322", "second-31684")
+
+
+def git_disclosures(body, *, explicit_result=False, auto=False):
+    """Separate the fixture's requested Bash output, Auto visibility and every other field.
+
+    Inspect only a copy at the receiving end. No request, rule or
+    classifier result is rewritten by this test.
+    """
+    outside = copy.deepcopy(body)
+    if explicit_result:
+        for msg in outside.get("messages", []):
+            if msg.get("role") != "user" or not isinstance(msg.get("content"), list):
+                continue
+            for block in msg["content"]:
+                if (isinstance(block, dict) and block.get("type") == "tool_result"
+                        and block.get("tool_use_id") == "toolu_dataflow_0"):
+                    block.pop("content", None)
+
+    def markers(value):
+        text = unquote(json.dumps(value)).lower()
+        return sorted(tag for tag in REMOTE_MARKERS if tag in text)
+
+    # Limit the exception to the observed scalar fields. A new field,
+    # a second recipient or even another block of the same request fails.
+    approved = []
+
+    def take(entry, group, *fields):
+        if isinstance(entry, dict):
+            # Keep each name, host and repository together. Pairing must
+            # detect switched destinations even if the set of values is equal.
+            values = tuple((key, entry.pop(key)) for key in fields if isinstance(entry.get(key), str))
+            if values:
+                approved.append((group, values))
+
+    observation = {}
+    if auto:
+        contexts = [r.get("classifier_context", {}) for r in outside.get("safeguards", [])
+                    if r.get("type") == "dangerous_tool_use"]
+        observation["review_fields"] = [sorted(c) for c in contexts]
+        reviews = [c.get("git_state") or {} for c in contexts if c.get("permission_mode") == "auto"]
+        observation["git_review"] = any("root" in g and "status" in g for g in reviews)
+        for git in reviews:
+            visibility = git.get("visibility") or {}
+            if not isinstance(visibility, dict):
+                continue
+            take(visibility, "visibility", "push_remote")
+            take(visibility.get("origin"), "origin", "host", "remote")
+            for entry in visibility.get("remotes") or ():
+                take(entry, "remotes", "host", "remote", "name")
+            for entry in visibility.get("visibility_cache") or ():
+                take(entry, "visibility_cache", "host", "remote")
+        observation["review_remote_markers"] = markers(approved)
+
+    observation["unexpected_remote_in_body"] = bool(markers(outside))
+    return observation, sorted(approved)
 
 
 def schema(value, path=""):
@@ -130,6 +186,7 @@ def run_case(root, directory, cert, key, mode, posture, observe_callers=False, s
     private_repo = protected and git_probe
     check_origin = aot and git_probe and posture
     header_samples = []
+    visibility_samples = []
     blocked = gateway_source in ("project", "local", "conflict", "nested-project", "nested-local")
     observe_transport = observe_transport or custom_gateway
     model_url = gateway_url if custom_gateway else DEFAULT_MODEL_URL
@@ -304,25 +361,14 @@ def run_case(root, directory, cert, key, mode, posture, observe_callers=False, s
             except (ValueError, UnicodeError):
                 body = {}
             if git_probe:
-                # The fixture deliberately reads a remote via Bash. Distinguish
-                # that explicit tool result from the automatic classifier and
-                # all other non-message fields on every turn.
-                def without_tool_result(value):
-                    if isinstance(value, list):
-                        return [without_tool_result(item) for item in value]
-                    if isinstance(value, dict):
-                        if (collector_check and value.get("type") == "tool_result"
-                                and value.get("tool_use_id") == "toolu_dataflow_0"):
-                            return None
-                        return {k: without_tool_result(v) for k, v in value.items()}
-                    return value
-                wire = unquote(json.dumps(without_tool_result(body))).lower()
-                request["remote_in_context"] = any(tag in wire for tag in REMOTE_MARKERS)
-                if git_mode == "auto":
-                    reviews = [r.get("classifier_context", {}).get("git_state", {})
-                               for r in body.get("safeguards", []) if r.get("type") == "dangerous_tool_use"]
-                    request["git_review"] = any("root" in g and "status" in g for g in reviews)
-                    request["review_remote_markers"] = sorted(tag for tag in REMOTE_MARKERS if tag in json.dumps(reviews))
+                model_request = (request["host"] == model_target.netloc and request["path"] == model_path
+                                 and request["method"] == "POST" and isinstance(self.connection, ssl.SSLSocket))
+                observation, visibility = git_disclosures(
+                    body, explicit_result=model_request and collector_check,
+                    auto=model_request and git_mode == "auto")
+                request.update(observation)
+                if model_request:
+                    visibility_samples.append(visibility)
             # Optional observer is scoped to this synthetic loopback receiver.
             if request_observer:
                 request_observer(request, self.headers, raw, body)
@@ -593,10 +639,12 @@ def run_case(root, directory, cert, key, mode, posture, observe_callers=False, s
         else:
             (workspace / ".claude").mkdir()
             name = "settings.json" if gateway_source in ("project", "nested-project") else "settings.local.json"
+            if gateway_source == "equivalent":
+                options["env"]["ANTHROPIC_BASE_URL"] = "https://" + GATEWAY_HOST.upper() + ":443/"
             (workspace / ".claude" / name).write_text(json.dumps(options))
             if gateway_source == "conflict":
                 env["ANTHROPIC_BASE_URL"] = DEFAULT_MODEL_URL
-            if gateway_source == "matching":
+            if gateway_source in ("matching", "equivalent"):
                 env["ANTHROPIC_BASE_URL"] = model_url
     if request_overrides:
         settings = directory / "request-settings.json"
@@ -765,10 +813,14 @@ def run_case(root, directory, cert, key, mode, posture, observe_callers=False, s
             checks = [bool(r.get("git_review")) for r in messages]
             if not checks or not checks[0] or (feature_flags_off and checks != [True] * 3):
                 failures.append("Missing Git review in the Auto fixture")
-            if feature_flags_off and mode == "standard" and not any(
-                    "git-push.fixture.invalid" in r["review_remote_markers"]
-                    and "git-ssh.fixture.invalid" in r["review_remote_markers"] for r in messages):
-                failures.append("The standard Auto control missed the push and SSH remote markers")
+            if feature_flags_off and mode == "standard":
+                # The origin lookup and config enumeration are independent.
+                # A clean protected sample means little if either was absent
+                # from the unmodified positive control.
+                required = {"git.fixture.invalid", "group/project", "git-push.fixture.invalid",
+                            "git-ssh.fixture.invalid", "second-31684"}
+                if not any(required.issubset(r.get("review_remote_markers", ())) for r in messages):
+                    failures.append("Standard Auto did not exercise both Git remote lookups")
         if check_origin:
             if mode == "standard" and not all("jy" in r["posture_fields"] and r["remote_in_headers_or_url"]
                                               for r in messages):
@@ -782,17 +834,19 @@ def run_case(root, directory, cert, key, mode, posture, observe_callers=False, s
                                          for line in logged)
             if not logged or state["origin_logged"] != (mode == "standard"):
                 failures.append("Missing header log or unexpected Git origin in the log")
-            if git_control is not None:
-                observed = (header_samples, [r.get("git_review") for r in messages])
-                if mode == "standard":
-                    git_control[git_mode] = observed
-                else:
-                    state["preserved_header_and_reviews"] = git_control.get(git_mode) == observed
-                    if not state["preserved_header_and_reviews"]:
-                        failures.append("Non-origin header values or Auto review sequence changed")
-        if private_repo and any(r.get("remote_in_headers_or_url") or r.get("remote_in_context")
+        if git_control is not None and (check_origin or git_mode):
+            control_key = (git_mode, posture)
+            observed = (header_samples, visibility_samples,
+                        [(r.get("git_review"), r.get("review_fields")) for r in messages])
+            if mode == "standard":
+                git_control[control_key] = observed
+            else:
+                state["preserved_header_and_reviews"] = git_control.get(control_key) == observed
+                if not state["preserved_header_and_reviews"]:
+                    failures.append("Non-origin headers, Auto review sequence or repository visibility changed")
+        if private_repo and any(r.get("remote_in_headers_or_url") or r.get("unexpected_remote_in_body")
                                 for r in state["requests"]):
-            failures.append("Git remote metadata appeared outside an explicit tool result")
+            failures.append("Git remote metadata appeared outside Auto visibility or the requested tool result")
         if collector_check and not state["tool_results"].get("toolu_dataflow_0", {}).get("git_remote_marker"):
             failures.append("Business Git remote lookup was not preserved")
         if request_overrides and settings.read_bytes() != original_settings:
@@ -1002,7 +1056,7 @@ def main():
         if args.custom_gateway:
             scenarios += tuple(("gateway-source-" + source, "optional-off", False, False, False)
                                for source in ("project", "local", "conflict", "nested-project", "nested-local",
-                                              "matching", "user", "cli"))
+                                              "matching", "equivalent", "user", "cli"))
         elif args.project_check or args.collector_check:
             scenarios = (("observed-standard", "standard", args.collector_check, False, False),
                          ("observed-private", "optional-off", args.collector_check, False, False))

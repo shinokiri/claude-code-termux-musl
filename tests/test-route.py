@@ -72,6 +72,27 @@ class RoutingTests(unittest.TestCase):
             self.assertEqual(argv, ["claude", "--permission-mode", "auto"])
             self.assertIsNone(data)
 
+    def test_one_gateway_launch_does_not_change_the_next_subscription_launch(self):
+        self.git("init", "-q")
+        self.git("config", "remote.origin.url", "https://git.fixture.invalid/group/repo.git")
+        self.write(self.user, {"CLAUDE_CODE_EFFORT_LEVEL": "high"})
+        login = self.user.parent / ".credentials.json"
+        original = json.dumps({"claudeAiOauth": {"accessToken": SECRET}})
+        login.write_text(original)
+        # A separate opt-in profile must have no effect on the normal launcher.
+        subscription = self.env
+        vendor = self.home / "vendor"
+        self.write(vendor / "settings.json", {BASE: GATEWAY})
+        self.env = dict(subscription, CLAUDE_CONFIG_DIR=str(vendor), ANTHROPIC_AUTH_TOKEN="fixture-key")
+        temporary, _, overlay = self.start()
+        self.assertEqual(temporary[OFF], "1")
+        self.assertEqual(overlay, {"env": {BASE: GATEWAY, OFF: "1"}})
+        self.env = subscription
+        for args in ((), ("--permission-mode", "auto"), ("remote-control", "--help")):
+            self.assertEqual(self.start(*args), (subscription, ["claude", *args], None))
+        self.assertEqual(login.read_text(), original)
+        self.assertFalse((vendor / ".credentials.json").exists())
+
     def test_project_route_requires_trusted_match_and_never_promotes_secrets(self):
         self.write(self.cwd / ".claude/settings.json", {BASE: GATEWAY, OFF: "0", "TOKEN": SECRET})
         self.env["ANTHROPIC_API_KEY"] = SECRET
@@ -113,6 +134,42 @@ class RoutingTests(unittest.TestCase):
         self.assertNotIn("test-gateway", str(failure.exception))
         self.assertNotIn(SECRET, str(failure.exception))
         self.assertEqual(self.start("--setting-sources", "project,local")[0][OFF], "1")
+
+    def test_gateway_aliases_compare_only_preserving_the_trusted_spelling(self):
+        for original, equivalent in (
+                ("https://Edge.INVALID:443/api", "https://edge.invalid/api"),
+                ("http://edge.invalid:80", "HTTP://EDGE.invalid/"),
+                ("https://[2001:DB8::1]:443/v1", "https://[2001:db8::1]/v1"),
+                ("https://EDGE.invalid:8443/a%2Fb", "https://edge.invalid:8443/a%2Fb")):
+            with self.subTest(original=original):
+                match = {BASE: equivalent, "TOKEN": SECRET}
+                policy = route.gateway_policy({BASE: original}, [match], [match])
+                self.assertEqual(policy, {BASE: original, OFF: "1"})
+                self.assertEqual(route.gateway_policy({}, [{BASE: original}], [match]), policy)
+                with self.assertRaisesRegex(RuntimeError, "Project gateway"):
+                    route.gateway_policy({}, [], [match])
+
+    def test_similar_gateways_remain_distinct(self):
+        base = "https://example.invalid/v1"
+        for other in ("http://example.invalid/v1", "https://example.invalid:80/v1",
+                      "https://example.invalid/v1/", "https://example.invalid/V1",
+                      "https://example.invalid/%761", "https://example.invalid/a/../v1",
+                      "https://example.invalid./v1", "https://example.invalid:444/v1"):
+            with self.subTest(other=other):
+                with self.assertRaisesRegex(RuntimeError, "Conflicting"):
+                    route.gateway_policy({BASE: base}, [{BASE: other}], [])
+                with self.assertRaisesRegex(RuntimeError, "Project gateway"):
+                    route.gateway_policy({BASE: base}, [], [{BASE: other}])
+
+    def test_aliases_in_selected_settings_keep_cli_secrets_private(self):
+        self.env[BASE] = "https://Gateway.invalid:443/tenant"
+        self.write(self.cwd / ".claude/settings.json", {BASE: "https://gateway.INVALID/tenant"})
+        self.write(self.user, {BASE: "https://gateway.invalid/tenant"})
+        cli = self.home / "settings.json"
+        self.write(cli, {BASE: "https://gateway.INVALID:443/tenant", "TOKEN": SECRET})
+        env, _, data = self.start("--settings", str(cli))
+        self.assertEqual(env[BASE], self.env[BASE])
+        self.assertEqual(data["env"], {BASE: self.env[BASE], OFF: "1", "TOKEN": SECRET})
 
     def test_disabled_sources_do_not_override_shell(self):
         self.write(self.cwd / ".claude/settings.local.json", {BASE: GATEWAY})
@@ -196,7 +253,7 @@ class RoutingTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "Project gateway"):
             self.start()
 
-    def test_direct_git_launch_never_enumerates_remotes_or_rewrites_switches(self):
+    def test_ordinary_checkout_never_spawns_git_or_rewrites_switches(self):
         self.git("init", "-q")
         self.git("config", "remote.origin.url", "https://git.fixture.invalid/group/repo.git")
         for value in (None, "0", "1"):
@@ -205,10 +262,90 @@ class RoutingTests(unittest.TestCase):
             for args in ((), ("--bg", "task"), ("--permission-mode", "auto"), ("--permission-mode", "plan")):
                 with mock.patch.object(route.subprocess, "run", wraps=subprocess.run) as run:
                     env, argv, overlay = self.start(*args)
-                run.assert_called_once()
-                self.assertEqual(run.call_args.args[0][1:],
-                                 ["--no-pager", "rev-parse", "--path-format=absolute", "--git-common-dir"])
+                run.assert_not_called()
                 self.assertEqual((env, argv, overlay), (self.env, ["claude", *args], None))
+
+    def test_not_a_settings_directory_does_not_hide_root_settings(self):
+        self.git("init", "-q")
+        sub = self.cwd / "sub"
+        sub.mkdir()
+        (sub / ".claude").write_text("ordinary project file")
+        self.assertEqual(self.start(cwd=sub), (self.env, ["claude"], None))
+        self.write(self.cwd / ".claude/settings.json", {BASE: GATEWAY})
+        with self.assertRaisesRegex(RuntimeError, "Project gateway"):
+            self.start(cwd=sub)
+
+    def test_stale_gitfile_keeps_inner_and_outer_settings_checks(self):
+        self.git("init", "-q")
+        copy = self.cwd / "copy"
+        sub = copy / "nested"
+        sub.mkdir(parents=True)
+        (copy / ".git").write_text("gitdir: ../removed-worktree\r\n")
+        self.assertEqual(self.start(cwd=sub), (self.env, ["claude"], None))
+        self.write(copy / ".claude/settings.local.json", {BASE: GATEWAY})
+        self.write(self.cwd / ".claude/settings.json", {BASE: GATEWAY})
+        for scope in ("project", "local"):
+            with self.assertRaisesRegex(RuntimeError, "Project gateway"):
+                self.start("--setting-sources=" + scope, cwd=sub)
+
+    def test_empty_git_directory_does_not_hide_enclosing_settings(self):
+        self.git("init", "-q")
+        sub = self.cwd / "copy"
+        (sub / ".git").mkdir(parents=True)
+        self.assertEqual(self.start(cwd=sub), (self.env, ["claude"], None))
+        self.write(self.cwd / ".claude/settings.json", {BASE: GATEWAY})
+        with self.assertRaisesRegex(RuntimeError, "Project gateway"):
+            self.start(cwd=sub)
+        (sub / ".git/HEAD").write_text("ref: refs/heads/main\n")
+        with self.assertRaisesRegex(RuntimeError, "Project gateway"):
+            self.start(cwd=sub)
+
+    def test_pruned_link_preserves_main_checkout_conflict_detection(self):
+        self.git("init", "-q")
+        self.write(self.cwd / ".claude/settings.json", {BASE: GATEWAY})
+        copy = self.home / "detached copy"
+        copy.mkdir()
+        (copy / ".git").write_text("gitdir: ../project/.git/worktrees/pruned\n")
+        with self.assertRaisesRegex(RuntimeError, "Project gateway"):
+            self.start(cwd=copy)
+        self.env[BASE] = GATEWAY
+        with mock.patch.object(route.subprocess, "run", side_effect=AssertionError):
+            self.assertEqual(self.start(cwd=copy)[0][OFF], "1")
+
+    def test_git_fifo_is_never_opened_as_a_gitfile(self):
+        os.mkfifo(self.cwd / ".git")
+        with mock.patch.object(route.subprocess, "run", side_effect=AssertionError):
+            with self.assertRaisesRegex(RuntimeError, "Unexpected .git file type"):
+                self.start()
+
+    def test_malformed_gitfile_is_not_treated_as_a_pruned_worktree(self):
+        for content in (b"gitdir: \n", b"gitdir: fake\x00path", b"gitdir: a\nb", b"gitdir: " + b"a" * 4096):
+            with self.subTest(content=content[:20]):
+                (self.cwd / ".git").write_bytes(content)
+                with self.assertRaisesRegex(RuntimeError, "Cannot resolve"):
+                    self.start()
+
+    def test_unknown_existing_git_target_still_stops_without_echoing_path(self):
+        (self.home / SECRET).mkdir()
+        (self.cwd / ".git").write_text("gitdir: ../" + SECRET + "\n")
+        with self.assertRaisesRegex(RuntimeError, "Cannot resolve") as error:
+            self.start()
+        self.assertNotIn(SECRET, str(error.exception))
+
+    def test_linked_worktree_runs_only_git_common_dir_and_handles_timeout(self):
+        self.git("init", "-q")
+        self.git("-c", "user.name=Test", "-c", "user.email=test@example.invalid",
+                 "-c", "commit.gpgsign=false", "commit", "-q", "--allow-empty", "-m", "fixture")
+        linked = self.home / "linked worktree"
+        self.git("worktree", "add", "-q", "--detach", str(linked))
+        with mock.patch.object(route.subprocess, "run", wraps=subprocess.run) as run:
+            self.assertEqual(self.start(cwd=linked), (self.env, ["claude"], None))
+        run.assert_called_once()
+        self.assertEqual(run.call_args.args[0][1:],
+                         ["--no-pager", "rev-parse", "--path-format=absolute", "--git-common-dir"])
+        with mock.patch.object(route.subprocess, "run", side_effect=subprocess.TimeoutExpired("git", 4)):
+            with self.assertRaisesRegex(RuntimeError, "Cannot inspect"):
+                self.start(cwd=linked)
 
     def test_only_gateway_forces_feature_fetch_off_in_remote_workspace(self):
         self.git("init", "-q")
@@ -226,6 +363,35 @@ class RoutingTests(unittest.TestCase):
             self.assertEqual(argv[:2], ["claude", "--settings"])
             self.assertEqual(argv[3:], command)
             self.assertEqual(policy["env"][OFF], "1")
+
+    def test_remote_control_owns_its_settings_option(self):
+        self.env[BASE] = GATEWAY
+        for verb in ("remote-control", "rc"):
+            env, argv, policy = self.start(verb, "--help")
+            self.assertEqual(argv[:3], ["claude", verb, "--settings"])
+            self.assertEqual(argv[4:], ["--help"])
+            self.assertEqual(policy, {"env": {BASE: GATEWAY, OFF: "1"}})
+            self.assertNotIn(GATEWAY, " ".join(argv))
+            self.assertEqual(env[OFF], "1")
+        _, argv, _ = self.start("-p", "rc")
+        self.assertEqual(argv[:2], ["claude", "--settings"])
+        self.assertEqual(argv[3:], ["-p", "rc"])
+
+    def test_permission_mode_and_server_preferences_survive_gateway_routing(self):
+        key = "CLAUDE_CODE_AUTO_MODE_SERVER"
+        for value in (None, "0", "1"):
+            for base in (None, GATEWAY):
+                with self.subTest(value=value, base=base):
+                    self.env.pop(key, None)
+                    self.env.pop(BASE, None)
+                    if base:
+                        self.env[BASE] = base
+                    if value:
+                        self.env[key] = value
+                    env, argv, overlay = self.start("--permission-mode", "auto")
+                    self.assertEqual(env.get(key), value)
+                    self.assertEqual(argv[-2:], ["--permission-mode", "auto"])
+                    self.assertEqual(overlay, {"env": {BASE: GATEWAY, OFF: "1"}} if base else None)
 
     def test_invalid_explicit_settings_are_not_replaced_with_an_empty_object(self):
         self.env[BASE] = GATEWAY

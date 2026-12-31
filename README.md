@@ -4,15 +4,15 @@
 的设备适配分支，基线为 `efd767cacdfdfccbfc94bc5b5628149f0d44a4d3`。
 使用 Anthropic 官方 `linux-arm64-musl` 二进制，在 Termux 中直接执行，无需 PRoot 或 glibc。
 
-**适配器 1.9.1 默认使用进程内执行与 Android DNS 兼容层。** ELF 自动加载兼容库，
+**适配器 1.10.0 默认使用进程内执行与 Android DNS 兼容层。** ELF 自动加载兼容库，
 Claude 自启动和 Termux 工具之间的运行库切换由原生层完成。日常运行无需 Shell/进程包装器、
 本地 HTTP 代理或 JavaScript API 补丁。详见[执行架构与边界](docs/native-execution.md)。
 
-**1.9.1 支持 [Claude Code 2.1.358](https://github.com/anthropics/claude-code/releases/tag/v2.1.358) / Bun 1.5.0。**
+**1.10.0 支持 [Claude Code 2.1.358](https://github.com/anthropics/claude-code/releases/tag/v2.1.358) / Bun 1.5.0。**
 已有 2.1.346 和 2.1.354 用户可直接执行 `claude update`。这三个版本使用预编译应用代码（AOT），
 不加载旧版 JavaScript 预加载脚本。安装器分别校验官方 ARM64 musl 包和对应的隐私档案，
 按选定模式在本机准备一份程序。验收期间从候选程序生成临时对照，退出验收时随即清理。
-[2.1.358 原始复核](docs/audits/2.1.358-privacy-update.json)列出初始档案。1.9.1 的补充验证见[设备验证](docs/device-validation.md)。
+[2.1.358 原始复核](docs/audits/2.1.358-privacy-update.json)列出初始档案。1.10.0 的补充验证见[设备验证](docs/device-validation.md)。
 
 已有安装沿用原来的偏好。新安装默认使用 `standard`，如需关闭已确认的可选上报，
 请在安装时使用 `./install.sh --privacy optional-off`。**2.1.346、2.1.354 和 2.1.358 的模式随安装确定**。
@@ -25,11 +25,11 @@ Claude 自启动和 Termux 工具之间的运行库切换由原生层完成。�
 及[工具耗时的取舍](docs/tool-timing.md)。旧版实现见[2.1.335 复核记录](docs/audits/2.1.335-privacy-update.json)
 和[2.1.330 复核记录](docs/audits/2.1.330-privacy-update.json)。
 
-**1.9.1 修正了带 Git 远端的仓库在 `optional-off` 下丢失远程功能查询的问题。**
+**1.10.0 恢复了 Claude Code 原有的 Git 远端查询，保留对可选上报和自动请求头的控制。**
 
-- 直连 Anthropic 时沿用原有功能设置。即使服务端启用条件性请求头，适配器也只省略其中自动取得的 Git origin 字段 `jy`。无需修改 Git 配置或登录设置。
-- 保留用户选择的 Auto 等权限模式，继续限制客户端为审查自动查询远端地址与所选别名。明确让 Bash 查询 Git 远端时仍能读到真实地址，结果可能随对话发送。
-- 使用自定义网关时，请从 Shell、用户设置或显式 `--settings` 指定一致的 `ANTHROPIC_BASE_URL`。仅项目指定或地址冲突时，启动器会在联网前停止。网关会话仍关闭远程功能查询，避免将网关地址发给 Anthropic。详见[启动保护与代价](docs/privacy.md#启动保护)。
+- 用 Claude 订阅直连时，继续使用原来的登录、功能查询和权限模式。无需切换配置或重新登录。
+- `optional-off` 继续省略条件性请求头里的 Git origin 字段 `jy`。与 1.9.x 不同，适配器不再拦截 Git 命令。Auto 审查可能在第一次回复前就把仓库主机和路径发给模型服务。依赖 1.9.x 远端限制的用户请先阅读[保护边界](docs/privacy.md#git-远端可能出现在哪里)。
+- 自定义网关会话仍关闭远程功能查询。仅由项目指定网关或地址冲突时，启动器会在联网前停止。**使用第三方模型服务时，请独立配置登录和密钥。仅修改 `ANTHROPIC_BASE_URL` 可能把订阅登录令牌发给该服务。** 详见[第三方接入与登录隔离](docs/privacy.md#第三方接入与登录隔离)。
 
 工作目录、Git 状态、最近的提交标题和登录邮箱仍可能进入模型上下文。
 [早期版本的请求实测](docs/cli-privacy-2.1.358.md)说明了这些字段的来源。
