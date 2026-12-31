@@ -17,7 +17,7 @@
 
 ## 启动保护
 
-适配器 1.10.0 对 2.1.346、2.1.354 和 2.1.358 的 `optional-off` 生效。
+适配器 1.10.1 对 2.1.346、2.1.354 和 2.1.358 的 `optional-off` 生效。
 升级后请重新启动会话。`standard` 保持上游行为。
 
 | 启动条件 | 远程功能查询 | 权限模式 | 启动行为 |
@@ -39,8 +39,8 @@ Git 查询的限制。普通检出目录的启动检查无需启动 Git 进程�
 ### 让地址在首次连接前生效
 
 启动器从 Shell、用户的 `settings.json` 和显式 `--settings` 读取 `ANTHROPIC_BASE_URL`。
-Termux 独立安装的用户设置默认在 `~/.config/claude-termux/claude/settings.json`。
-自定义安装路径或设置了 `CLAUDE_CONFIG_DIR` 时，以实际配置目录为准。
+Termux 新安装的用户设置默认在 `~/.claude/settings.json`，全局账号资料在 `~/.claude/.claude.json`。
+升级保留原配置目录，启动时显式设置的 `CLAUDE_CONFIG_DIR` 优先。
 网关需使用显式 HTTP(S) 地址，可以带路径和端口。地址中不能放用户名、密码、查询串、
 片段或待展开的变量。比较时忽略协议和主机名的大小写、默认端口以及根路径的单个斜杠。
 例如 `https://EXAMPLE.COM:443/` 和 `https://example.com` 视为同一地址。非根路径可能

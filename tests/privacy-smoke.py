@@ -9,9 +9,8 @@ from pathlib import Path
 import select
 import subprocess
 import sys
-import tempfile
 import threading
-from fixture_runtime import environment
+from fixture_runtime import environment, run_directory
 from urllib.parse import urlsplit
 
 REPO = Path(__file__).resolve().parents[1]
@@ -57,9 +56,7 @@ def main():
     parser.add_argument("--report", type=Path)
     args = parser.parse_args()
     root = args.root.resolve()
-    runs = root / "tests"
-    runs.mkdir(exist_ok=True)
-    run = Path(tempfile.mkdtemp(prefix="privacy-", dir=runs))
+    run = run_directory(root, "privacy-", args.report)
     startup = persisted_startup(root, run / "persisted")
     observed = []
     state = {"mode": "standard"}
@@ -181,9 +178,7 @@ def main():
             failures.append(mode + " explicit first-party event count differs")
     output = {"passed": not failures, "failures": failures, "run": str(run), "results": results, "persisted_startup": startup,
               "scope": "Synthetic direct components and transports, local receivers; not a proof of all egress or authenticated features."}
-    (run / "report.json").write_text(json.dumps(output, indent=2) + "\n")
-    if args.report:
-        args.report.write_text(json.dumps(output, indent=2) + "\n")
+    (args.report or run / "report.json").write_text(json.dumps(output, indent=2) + "\n")
     print(json.dumps({"passed": not failures, "failures": failures, "run": str(run),
                       "counts": {m: {"http": len(r["http_received"]), "http2": len(r["http2_received"]), "cases": len(r.get("cases", []))} for m, r in results.items()}}, indent=2))
     return bool(failures)

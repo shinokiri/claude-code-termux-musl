@@ -18,6 +18,7 @@ REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / "libexec"))
 import termux_manage as manage
 import termux_update as updates
+import termux_monitor as monitor
 import termux_privacy as privacy
 import termux_launch as launch
 
@@ -352,13 +353,13 @@ class LaunchTests(unittest.TestCase):
         patch.dict(os.environ, {}, clear=True).start()
         patch("sys.stdin.isatty", return_value=True).start()
         patch("sys.stdout.isatty", return_value=True).start()
-        patch.object(updates, "process_identity", return_value="123").start()
-        self.spawn = patch.object(updates.subprocess, "Popen").start()
+        patch.object(monitor, "process_identity", return_value="123").start()
+        self.spawn = patch.object(monitor.subprocess, "Popen").start()
         self.fetch = patch.object(updates, "fetch", side_effect=AssertionError("network on launch path")).start()
 
     def test_interactive_launch_detaches_without_network_or_credentials(self):
         os.environ["ANTHROPIC_API_KEY"] = "fixture-not-a-real-key"
-        updates.start_monitor(self.installation, [])
+        monitor.start_monitor(self.installation, [])
         self.fetch.assert_not_called()
         self.spawn.assert_called_once()
         self.assertTrue(self.spawn.call_args.kwargs["start_new_session"])
@@ -366,30 +367,41 @@ class LaunchTests(unittest.TestCase):
 
     def test_script_help_version_and_nested_launches_do_not_spawn(self):
         for args in (["--version"], ["--help"], ["-p", "prompt"], ["auth", "status"], ["--bg", "prompt"]):
-            updates.start_monitor(self.installation, args)
+            monitor.start_monitor(self.installation, args)
         for name, value in (("CLAUDE_TERMUX_AUTO_UPDATE", "0"), ("DISABLE_AUTOUPDATER", "1"), ("DISABLE_UPDATES", "1"), ("CLAUDE_TERMUX_SESSION", "1")):
             with patch.dict(os.environ, {name: value}):
-                updates.start_monitor(self.installation, [])
+                monitor.start_monitor(self.installation, [])
         self.spawn.assert_not_called()
 
     def test_watcher_stops_on_parent_exit_without_checking_updates(self):
-        updates.process_identity.return_value = None
-        with patch.object(updates, "due") as due:
-            updates.watch(self.data, 123, "123")
+        monitor.process_identity.return_value = None
+        with patch.object(monitor, "due") as due:
+            monitor.watch(self.data, 123, "123")
         due.assert_not_called()
 
-    def test_watcher_rechecks_old_releases_without_waiting_for_network_interval(self):
-        updates.process_identity.side_effect = ["123", None]
-        with patch.object(updates, "due", return_value=False), patch.object(updates, "cleanup_pending", side_effect=[True, False]), patch.object(updates.time, "sleep"), patch.object(updates.subprocess, "run") as run:
-            updates.watch(self.data, 123, "123")
+    def test_watcher_uses_one_settings_snapshot_for_a_due_update(self):
+        monitor.process_identity.side_effect = ["123", None]
+        with patch.object(monitor, "settings", wraps=monitor.settings) as options, \
+                patch.object(monitor, "cleanup_pending", return_value=False), \
+                patch.object(monitor.time, "sleep"), patch.object(monitor.subprocess, "run") as run:
+            monitor.watch(self.data, 123, "123")
+        options.assert_called_once_with(self.data)
+        run.assert_called_once()
         self.assertEqual(run.call_args.args[0][2], "_auto-update")
+        self.fetch.assert_not_called()
+
+    def test_watcher_rechecks_old_releases_without_waiting_for_network_interval(self):
+        monitor.process_identity.side_effect = ["123", None]
+        with patch.object(monitor, "due", return_value=False), patch.object(monitor, "cleanup_pending", side_effect=[True, False]), patch.object(monitor.time, "sleep"), patch.object(monitor.subprocess, "run") as run:
+            monitor.watch(self.data, 123, "123")
+        self.assertEqual(run.call_args.args[0][2], "_gc")
         run.assert_called_once()
         self.fetch.assert_not_called()
 
     def test_watcher_runs_local_cleanup_once_after_foreground_exit(self):
-        updates.process_identity.return_value = None
-        with patch.object(updates, "due") as due, patch.object(updates, "cleanup_pending", return_value=True), patch.object(updates.subprocess, "run") as run:
-            updates.watch(self.data, 123, "123")
+        monitor.process_identity.return_value = None
+        with patch.object(monitor, "due") as due, patch.object(monitor, "cleanup_pending", return_value=True), patch.object(monitor.subprocess, "run") as run:
+            monitor.watch(self.data, 123, "123")
         due.assert_not_called()
         self.assertEqual(run.call_args.args[0][2], "_gc")
         run.assert_called_once()

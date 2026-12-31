@@ -130,7 +130,7 @@ def activate(root, candidate, record):
 def prepare(root, version, shared=None):
     if (root.parent / "files.json").exists():
         raise RuntimeError("Prepare a new candidate; installed releases are immutable")
-    for name in ["lib", "tools", "downloads", "home", "tmp"]:
+    for name in ("lib", "tmp"):
         (root / name).mkdir(exist_ok=True, mode=0o700)
     build_root = shared or root
     for name in ("downloads", "tools"):

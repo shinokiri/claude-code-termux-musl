@@ -28,6 +28,24 @@ class ManagedInstallTests(unittest.TestCase):
         manage.atomic_json(release / "installation.json", {"data_dir": str(self.data)})
         return release
 
+    def test_config_dir_for_fresh_and_existing_installations(self):
+        home = self.data / "home"
+        env = {"HOME": str(home), "XDG_CONFIG_HOME": str(self.data / "xdg")}
+        with patch.dict("os.environ", env, clear=True), patch.object(manage, "APP", self.data):
+            self.assertIsNone(manage.defaults()["config_dir"])
+            self.assertEqual(manage.config_directory(None, None), home / ".claude")
+            current = self.release("current")
+            legacy = home / ".config/claude-termux/claude"
+            manage.atomic_json(current / "installation.json", {"config_dir": str(legacy)})
+            self.assertEqual(manage.config_directory(None, current), legacy)
+            explicit = home / ".claude-work"
+            with patch.dict("os.environ", {"CLAUDE_CONFIG_DIR": str(explicit)}):
+                selected = Path(manage.defaults()["config_dir"])
+                self.assertEqual(manage.config_directory(selected, None), explicit)
+                self.assertEqual(manage.config_directory(explicit, current), explicit)
+                with patch.object(manage, "APP", current):
+                    self.assertEqual(manage.defaults()["config_dir"], str(legacy))
+
     def test_rejected_tools_keep_current_and_previous(self):
         old, current, candidate = [self.release(name) for name in ("old", "current", "candidate")]
         manage.atomic_link(self.data / "current", current.relative_to(self.data))
@@ -237,14 +255,71 @@ class ManagedInstallTests(unittest.TestCase):
         runtime.mkdir()
         (runtime / "claude").write_bytes(b"accepted binary")
         manage.atomic_json(runtime / "runtime.json", {"version": "1.0.0", "root": str(runtime)})
-        reports = ("acceptance.json", "tools.json", "self_spawn_tools.json", "background_tools.json", "process_wrapper.json", "dns.json", "network.json", "native_execution.json", "privacy.json", "privacy_project.json", "privacy_collectors.json", "privacy_requests.json", "privacy_settings.json", "privacy_exporters.json", "privacy_gateway.json", "privacy_raw_body_control.json", "privacy_tools.json", "privacy_background.json")
-        for name in reports:
-            manage.atomic_json(release / name, {"run": 1})
+        manage.atomic_json(release / "acceptance.json", {"run": 1})
+        manage.atomic_json(release / "tests/tools.json", {"input": 1})
         manage.seal(release)
-        # `test` and `rollback` rewrite reports with new paths and timings.
-        for name in reports:
-            manage.atomic_json(release / name, {"run": 2})
+        manage.atomic_json(release / "acceptance.json", {"run": 2})
         self.assertEqual(manage.validate_release(release)["version"], "1.0.0")
+        # A fixture with a former report name is still a sealed input.
+        manage.atomic_json(release / "tests/tools.json", {"input": 2})
+        with self.assertRaisesRegex(RuntimeError, "checksum mismatch"):
+            manage.validate_release(release)
+
+    def test_checks_keep_only_a_complete_aggregate(self):
+        release = self.release("candidate")
+        runtime = release / "runtime"
+        checks = [("tools", "device-smoke.py", [], runtime),
+                  ("privacy_project", "privacy-dataflow.py", ["--project-check"], runtime)]
+        boundary = {"ready": True, "all_descendants_reaped": True}
+        temporary = []
+
+        def run(command, **kwargs):
+            path = Path(command[command.index("--report") + 1])
+            self.assertFalse(path.is_relative_to(release))
+            self.assertFalse(path.exists())
+            temporary.append(path.parent)
+            manage.atomic_json(path, {"tested": path.stem})
+            result = subprocess.CompletedProcess(command, 0, "", "")
+            result.fixture = boundary
+            return result
+
+        with patch.object(manage, "fixture_runner") as runner, patch("builtins.print"):
+            runner.return_value.run.side_effect = run
+            manage.run_checks(release, {"version": "1.0.0"}, checks)
+        self.assertEqual({p.name for p in release.iterdir()}, {"acceptance.json", "installation.json"})
+        self.assertEqual(manage.read_json(release / "acceptance.json")["checks"],
+                         {name: {"tested": name, "fixture": boundary} for name, *_ in checks})
+        self.assertEqual(len(temporary), 2)
+        self.assertFalse(any(p.exists() for p in temporary))
+
+    def test_failed_recheck_cannot_reuse_or_publish_partial_reports(self):
+        release = self.release("candidate")
+        report = release / "acceptance.json"
+        manage.atomic_json(report, {"last": "complete"})
+        legacy = release / "tools.json"
+        manage.atomic_json(legacy, {"old": True})
+        checks = [(name, "device-smoke.py", [], release / "runtime") for name in ("tools", "background_tools")]
+        for failure in ("rejected", "missing", "incomplete"):
+            temporary = []
+
+            def run(command, **kwargs):
+                output = Path(command[command.index("--report") + 1])
+                temporary.append(output.parent)
+                last = len(temporary) == 2
+                if not last or failure != "missing":
+                    manage.atomic_json(output, {"tested": True})
+                result = subprocess.CompletedProcess(command, int(last and failure == "rejected"), "", "")
+                result.fixture = {"ready": True, "all_descendants_reaped": not (last and failure == "incomplete")}
+                return result
+
+            with self.subTest(failure=failure), patch.object(manage, "fixture_runner") as runner, patch("builtins.print"):
+                runner.return_value.run.side_effect = run
+                with self.assertRaises(FileNotFoundError if failure == "missing" else RuntimeError):
+                    manage.run_checks(release, {"version": "1.0.0"}, checks)
+                self.assertEqual(len(temporary), 2)
+                self.assertFalse(any(p.exists() for p in temporary))
+                self.assertEqual(manage.read_json(report), {"last": "complete"})
+                self.assertEqual(manage.read_json(legacy), {"old": True})
 
     def test_native_library_checksums_are_checked(self):
         for index, name in enumerate(("libtermux-musl-dns.so", "libtermux-musl-compat.so", "libtermux-bionic-exec.so")):

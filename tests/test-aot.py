@@ -1,12 +1,15 @@
 #!/usr/bin/env python3
 """Tests for exact AOT approval, single-mode activation and minimal request changes."""
 import copy
+import fcntl
 import hashlib
 import json
 import os
 from itertools import permutations
 from pathlib import Path
+import runpy
 import stat
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -27,6 +30,28 @@ class AotTests(unittest.TestCase):
         self.data = Path(tmp.name)
         self.profile = aot.profile_for("2.1.354")
         self.env = {"TMPDIR": tmp.name, "CLAUDE_CONFIG_DIR": tmp.name}
+
+    def test_lease_must_belong_to_the_probed_client(self):
+        with mock.patch.object(sys, "path", [str(REPO / "tests"), *sys.path]):
+            owns_lock = runpy.run_path(str(REPO / "tests/aot-smoke.py"))["shared_lease"]
+        lease = self.data / "release.lease"
+        lease.touch()
+        # This is the same shared lock the installed manager holds on test.
+        with lease.open("rb") as manager:
+            fcntl.flock(manager, fcntl.LOCK_SH)
+            with self.assertRaises(BlockingIOError), lease.open("rb") as contender:
+                fcntl.flock(contender, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            code = ("import fcntl, sys\n"
+                    "stream = open(sys.argv[1], 'rb')\n"
+                    "if int(sys.argv[2]): fcntl.flock(stream, fcntl.LOCK_SH)\n"
+                    "print('ready', flush=True)\n"
+                    "sys.stdin.read()\n")
+            for acquired in (False, True):
+                with self.subTest(acquired=acquired), subprocess.Popen(
+                        [sys.executable, "-IB", "-c", code, str(lease), str(int(acquired))],
+                        stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True) as client:
+                    self.assertEqual(client.stdout.readline().strip(), "ready")
+                    self.assertEqual(owns_lock(client.pid, lease), acquired)
 
     def test_profile_exact_and_complete(self):
         self.assertIsNone(aot.profile_for("99.0.0"))

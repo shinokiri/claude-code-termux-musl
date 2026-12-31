@@ -7,6 +7,20 @@
 
 2026-11-21 的设备复测记录了自定义模型网关域名如何进入功能开关查询，并核对了后台工具的连接来源和近八次已验版本的规则变化。[Claude 2.1.330 出站行为复测](https://github.com/shinokiri/claude-code-termux-musl/blob/adapter-v1.7.14/research/egress-2.1.330/README.md)
 
+## 2026-12-31 本机启动路径复核
+
+新安装把 `CLAUDE_CONFIG_DIR` 设为 `~/.claude`，重新安装和更新时沿用安装清单里的路径。
+这样全局账号文件位于 `~/.claude/.claude.json`。未指定配置目录的上游程序默认在
+`~/.claude.json` 查找该文件。使用已有账号时应先核对实际配置目录。
+
+- [启动器](../libexec/termux_launch.py)负责运行时选择、Termux 环境、请求设置和进程交接。
+  旧管理器从使用 `claude-dispatch` 的版本切回原生版时可能留下专用包装器设置。
+  只有上一版包含该执行器且使用安装登记的配置时，启动器才调用旧设置修复。
+- [后台监视器](../libexec/termux_monitor.py)按会话生命周期检查更新间隔与待清理版本。
+  只有清理任务时使用本地 `_gc`。下载、解压和签名校验留在[更新器](../libexec/termux_update.py)。
+- 仍由原生兼容库处理日常 DNS。显式选择备用传输且没有可用的用户代理时，
+  [诊断代理模块](../libexec/termux_proxy.py)负责构建、启动、交接和失败清理。
+
 ## 2026-10-12：1.7.3 收尾复查
 
 本次以已安装的适配器 **1.7.3**、Claude **2.1.296 / Bun 1.4.3** 为准，重新审查相对

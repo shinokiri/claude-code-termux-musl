@@ -1,13 +1,68 @@
 #!/data/data/com.termux/files/usr/bin/python3
 """Launch Claude and its self-spawned processes across the Bionic/musl boundary."""
+from contextlib import nullcontext
 import json
 import os
 from pathlib import Path
-import select
-import subprocess
 import sys
 
 APP = Path(__file__).resolve().parents[1]
+
+
+def android_timezone():
+    """Get Android's configured zone for a process that has no explicit TZ."""
+    import ctypes
+    import re
+    try:
+        read_property = ctypes.CDLL(None).__system_property_get
+        read_property.argtypes = [ctypes.c_char_p, ctypes.c_void_p]
+        read_property.restype = ctypes.c_int
+        zone = ctypes.create_string_buffer(128)
+        if read_property(b"persist.sys.timezone", zone) <= 0:
+            return None
+        name = zone.value.decode("ascii")
+    except (ImportError, AttributeError, OSError, UnicodeError):
+        return None
+    if re.fullmatch(r"[A-Za-z][A-Za-z0-9_+-]*(?:/[A-Za-z0-9_+-]+)*", name):
+        return name
+    return None
+
+
+def inherit_zone(env):
+    if "TZ" not in env:
+        zone = android_timezone()
+        if zone:
+            env["TZ"] = zone
+
+
+def repair_previous_wrapper(installation, config_dir):
+    """Only a pre-native manager can switch forward without migrating settings."""
+    if config_dir != installation.get("config_dir"):
+        return
+    data = Path(installation["data_dir"])
+    if (data / "previous/runtime/claude-dispatch").is_file():
+        from termux_manage import migrate_legacy_settings
+        migrate_legacy_settings(Path(config_dir), data)
+
+
+def external_proxy(env):
+    """Respect user proxies and discard endpoints owned by an old parent."""
+    keys = ("HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy")
+    inherited = env.pop("CLAUDE_TERMUX_MANAGED_PROXY", None)
+    if inherited:
+        for key in keys:
+            if env.get(key) == inherited:
+                env.pop(key)
+        env.pop("CLAUDE_CODE_PROXY_RESOLVES_HOSTS", None)
+    if not any(env.get(key) for key in keys):
+        fallback = env.get("ALL_PROXY") or env.get("all_proxy")
+        if not fallback:
+            return False
+        if not fallback.startswith(("http://", "https://")):
+            raise RuntimeError("For Claude Code, set HTTPS_PROXY to an HTTP CONNECT proxy; an ALL_PROXY-only SOCKS URL is unsupported")
+        env["HTTP_PROXY"] = env["HTTPS_PROXY"] = fallback
+    env["CLAUDE_CODE_PROXY_RESOLVES_HOSTS"] = "1"
+    return True
 
 
 def main(process_wrapper=False):
@@ -38,6 +93,7 @@ def main(process_wrapper=False):
     if dns_mode == "native" and not os.access(root / ("libtermux-musl-compat.so" if native_execution else "libtermux-musl-dns.so"), os.R_OK):
         raise RuntimeError("Android DNS compatibility library is missing; rebuild bridges")
     env = dict(os.environ)
+    inherit_zone(env)
     env.setdefault("CLAUDE_TERMUX_BIONIC_PRELOAD", env.get("LD_PRELOAD") or str(prefix / "lib/libtermux-exec-ld-preload.so"))
     env.setdefault("CLAUDE_TERMUX_BIONIC_LIBRARY_PATH", env.get("LD_LIBRARY_PATH", ""))
     env.setdefault("CLAUDE_CODE_SHELL", str(prefix / "bin/bash"))
@@ -62,8 +118,7 @@ def main(process_wrapper=False):
     env.setdefault("SSL_CERT_FILE", str(prefix / "etc/tls/cert.pem"))
     env.setdefault("CLAUDE_CONFIG_DIR", installation.get("config_dir", str(root / "config")))
     if native_execution and installation:
-        from termux_manage import migrate_legacy_settings
-        migrate_legacy_settings(Path(env["CLAUDE_CONFIG_DIR"]), Path(installation["data_dir"]))
+        repair_previous_wrapper(installation, env["CLAUDE_CONFIG_DIR"])
     env.setdefault("TMPDIR", str(root / "tmp"))
     env.setdefault("CLAUDE_CODE_TMPDIR", env["TMPDIR"])
     Path(env["CLAUDE_CODE_TMPDIR"]).mkdir(parents=True, exist_ok=True, mode=0o700)
@@ -75,72 +130,24 @@ def main(process_wrapper=False):
             prepare(arguments, env, Path.cwd())
     if not process_wrapper:
         try:
-            from termux_update import start_monitor
+            from termux_monitor import start_monitor
             start_monitor(installation, sys.argv[1:])
         except (OSError, ValueError, RuntimeError):
             # Offline/disabled/broken update checks must never block starting.
             pass
-    proxy = None
-    try:
-        # Drop a proxy owned by an old parent, including when upgrading from 1.0.
-        # Explicit user proxies are preserved in either DNS mode.
-        inherited_proxy = env.pop("CLAUDE_TERMUX_MANAGED_PROXY", None)
-        for key in ("HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy"):
-            if inherited_proxy and env.get(key) == inherited_proxy:
-                env.pop(key)
-        if inherited_proxy:
-            env.pop("CLAUDE_CODE_PROXY_RESOLVES_HOSTS", None)
-        ambient = any(env.get(key) for key in ("HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy"))
-        fallback_proxy = env.get("ALL_PROXY") or env.get("all_proxy")
-        if not ambient and fallback_proxy:
-            if not fallback_proxy.startswith(("http://", "https://")):
-                raise RuntimeError("For Claude Code, set HTTPS_PROXY to an HTTP CONNECT proxy; an ALL_PROXY-only SOCKS URL is unsupported")
-            env["HTTP_PROXY"] = env["HTTPS_PROXY"] = fallback_proxy
-            ambient = True
-        if not ambient and dns_mode == "http-proxy" and env.get("CLAUDE_MUSL_NO_PROXY") != "1":
-            from termux_proxy import ensure_proxy
-            token_path = root / "proxy-token"
-            command = [str(ensure_proxy(root)), "--auth-file", str(token_path)]
-            if env.get("CLAUDE_TERMUX_PROXY_LOG"):
-                command += ["--log", env["CLAUDE_TERMUX_PROXY_LOG"]]
-            proxy = subprocess.Popen(command,
-                                     stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
-            if not select.select([proxy.stdout], [], [], 2 if process_wrapper else 15)[0]:
-                raise RuntimeError("DNS proxy startup timed out")
-            port = proxy.stdout.readline().strip()
-            if not port.isdigit() or not 1 <= int(port) <= 65535:
-                raise RuntimeError("DNS proxy did not report a valid port")
-            url = "http://claude:" + token_path.read_text().strip() + "@127.0.0.1:" + port
-            for key in ["HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy"]:
-                env[key] = url
-            env["CLAUDE_TERMUX_MANAGED_PROXY"] = url
-            env.setdefault("NO_PROXY", "localhost,127.0.0.1,::1")
-            env.setdefault("no_proxy", env["NO_PROXY"])
-        if proxy or ambient:
-            env["CLAUDE_CODE_PROXY_RESOLVES_HOSTS"] = "1"
-        # The dispatcher is Bionic and strips incompatible loader variables before
-        # executing musl. Its argv[0] must survive re-entry as ugrep/bfs/rg.
-        if proxy:
-            # Keep its parent-liveness pipe across exec. The proxy also watches
-            # getppid(), so inherited descriptors in children cannot orphan it.
-            os.set_inheritable(proxy.stdin.fileno(), True)
-        # Replacing the launcher preserves foreground TTY signals: a single
-        # Ctrl-C reaches Claude once, with no supervising process forwarding it.
+    proxy = nullcontext()
+    if not external_proxy(env) and dns_mode == "http-proxy" and env.get("CLAUDE_MUSL_NO_PROXY") != "1":
+        from termux_proxy import diagnostic_proxy
+        proxy = diagnostic_proxy(root, env, process_wrapper=process_wrapper)
+
+    # Exec preserves the foreground TTY. Only the legacy Bionic dispatcher
+    # requires the loader environment here. The native bridge restores it for tools.
+    with proxy:
         if native_execution:
-            # The ELF dependency loads compatibility code in every Claude
-            # process. A Bionic library handles the reverse boundary in tools.
             env.pop("LD_PRELOAD", None)
             env.pop("LD_LIBRARY_PATH", None)
-            os.execve(str(root / "claude"), arguments, env)
-        os.execve(str(root / "claude-dispatch"), arguments, env)
-    finally:
-        if proxy:
-            proxy.stdin.close()
-            try:
-                proxy.wait(timeout=3)
-            except subprocess.TimeoutExpired:
-                proxy.kill()
-                proxy.wait()
+            return os.execve(str(root / "claude"), arguments, env)
+        return os.execve(str(root / "claude-dispatch"), arguments, env)
 
 
 def entry(process_wrapper=False):

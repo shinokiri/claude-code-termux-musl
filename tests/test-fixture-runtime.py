@@ -39,6 +39,23 @@ class FixtureTests(unittest.TestCase):
         self.assertNotEqual(env["HOME"], os.environ["HOME"])
         self.assertEqual(env.get("TERMUX_VERSION"), os.environ.get("TERMUX_VERSION"))
 
+    def test_report_scratch_is_reaped_and_standalone_diagnostics_survive(self):
+        root = self.directory / "runtime"
+        root.mkdir()
+        standalone = fixture.run_directory(root, "smoke-", None)
+        self.assertEqual(standalone.parent, root / "tests")
+        for status in (0, 1):
+            code = ("from pathlib import Path\nimport sys\n"
+                    "sys.path.insert(0, sys.argv[1])\nimport fixture_runtime as f\n"
+                    "d = f.run_directory(Path(sys.argv[2]), 'smoke-', Path('report.json'))\n"
+                    "(d / 'generated').touch()\nprint(d)\n")
+            result = fixture.run([sys.executable, "-IB", "-c", code + f"sys.exit({status})",
+                                  fixture.HERE, root], capture_output=True, text=True)
+            self.assertEqual(result.returncode, status, result.stderr)
+            self.assertTrue(result.stdout.strip())
+            self.assertFalse(Path(result.stdout.strip()).exists())
+        self.assertEqual(list((root / "tests").iterdir()), [standalone])
+
     def test_receiver_positive_and_raw_syscall_negative_controls(self):
         for host, protected, denied in (("127.0.0.1", True, False), ("127.0.0.2", False, False), ("127.0.0.2", True, True)):
             with self.subTest(host=host, protected=protected), socket.socket() as tcp, socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as udp:

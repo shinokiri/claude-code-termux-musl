@@ -18,6 +18,7 @@ REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / "libexec"))
 import termux_manage as manage
 import termux_update as updates
+import termux_monitor as monitor
 
 
 def background_checks(data, claude, env):
@@ -39,7 +40,7 @@ def background_checks(data, claude, env):
                     os.read(terminal, 65536)
                 except OSError:
                     pass
-            if updates.process_identity(child) is None:
+            if monitor.process_identity(child) is None:
                 raise RuntimeError("Interactive Claude exited before background checks")
             if watcher is None:
                 # Android kernels may omit /proc/<pid>/task/<tid>/children.
@@ -53,9 +54,9 @@ def background_checks(data, claude, env):
                         command = (candidate / "cmdline").read_bytes()
                     except OSError:
                         continue
-                    if b"termux_update.py" in command:
+                    if b"termux_monitor.py" in command or b"termux_update.py" in command:
                         watcher = int(candidate.name)
-                        watcher_identity = updates.process_identity(watcher)
+                        watcher_identity = monitor.process_identity(watcher)
             last = updates.read_json(data / "update-status.json", {})
             if last.get("completed_at", 0) > completed:
                 if last["result"] != "current":
@@ -81,9 +82,9 @@ def background_checks(data, claude, env):
         os.close(terminal)
         if watcher is not None:
             deadline = time.monotonic() + 35
-            while updates.process_identity(watcher) == watcher_identity and time.monotonic() < deadline:
+            while monitor.process_identity(watcher) == watcher_identity and time.monotonic() < deadline:
                 time.sleep(0.2)
-            if updates.process_identity(watcher) == watcher_identity:
+            if monitor.process_identity(watcher) == watcher_identity:
                 os.kill(watcher, signal.SIGTERM)
                 raise RuntimeError("Updater watcher outlived its Claude session")
     return {"checks_in_one_interactive_session": checks, "watcher_exited_with_session": True}

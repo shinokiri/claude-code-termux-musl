@@ -39,6 +39,17 @@ def environment(directory):
     return env
 
 
+def run_directory(root, prefix, report):
+    """Keep standalone logs only when the caller did not select a report."""
+    if report is None:
+        directory = root / "tests"
+        directory.mkdir(exist_ok=True, mode=0o700)
+    else:
+        # run() owns this directory until the guard has reaped the whole tree.
+        directory = Path(os.environ["TMPDIR"])
+    return Path(tempfile.mkdtemp(prefix=prefix, dir=directory))
+
+
 def _status(pid):
     return dict(line.split(":", 1) for line in Path(f"/proc/{pid}/status").read_text().splitlines() if ":" in line)
 

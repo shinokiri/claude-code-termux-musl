@@ -23,51 +23,71 @@ def startup(command, env, cwd, version):
         raise RuntimeError("Unexpected Claude startup: " + repr((result.returncode, result.stdout[:120], result.stderr[:240])))
 
 
+def shared_lease(pid, lease):
+    """A manager or an unrelated session can already own the global lock."""
+    proc = Path("/proc", str(pid))
+    held = []
+    for fd in (proc / "fd").iterdir():
+        try:
+            if fd.samefile(lease):
+                held.append(fd.name)
+        except FileNotFoundError:
+            continue
+    if len(held) > 1:
+        raise RuntimeError("Expected a single lease descriptor")
+    if not held:
+        return False
+    info = (proc / "fdinfo" / held[0]).read_text()
+    return any(line.startswith("lock:") and line.split()[2:5] == ["FLOCK", "ADVISORY", "READ"]
+               for line in info.splitlines())
+
+
 def lease_check(root, run, env, record):
     lease = root / "release.lease"
     argv = [str(root / "claude"), "-p", "--input-format", "stream-json", "--output-format", "stream-json",
             "--verbose", "--setting-sources", "", "--strict-mcp-config", "--mcp-config", '{"mcpServers":{}}']
-    ready = False
-    with lease.open("rb") as guard:
-        with subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
-                              cwd=run, env=env) as process:
-            try:
-                deadline = time.monotonic() + 12
-                while time.monotonic() < deadline:
-                    if process.poll() is not None:
-                        raise RuntimeError("Waiting Claude exited: " + process.stderr.read()[-300:].decode(errors="replace"))
-                    try:
-                        fcntl.flock(guard, fcntl.LOCK_EX | fcntl.LOCK_NB)
-                        fcntl.flock(guard, fcntl.LOCK_UN)
-                    except BlockingIOError:
-                        ready = True
-                        break
-                    time.sleep(0.04)
-                if not ready:
-                    raise RuntimeError("Claude did not hold its release lease")
-                held = 0
-                for fd in Path("/proc", str(process.pid), "fd").iterdir():
-                    try:
-                        held += int(fd.samefile(lease))
-                    except FileNotFoundError:
-                        pass
-                if held != 1:
-                    raise RuntimeError("Expected a single lease descriptor")
-            finally:
-                process.terminate()
+    installed = (root.parent / "files.json").is_file()
+    with subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
+                          cwd=run, env=env) as process:
+        try:
+            deadline = time.monotonic() + 12
+            while time.monotonic() < deadline:
+                if process.poll() is not None:
+                    raise RuntimeError("Waiting Claude exited: " + process.stderr.read()[-300:].decode(errors="replace"))
+                if shared_lease(process.pid, lease):
+                    break
+                time.sleep(0.04)
+            else:
+                raise RuntimeError("Claude did not hold its release lease")
+            with lease.open("rb") as guard:
                 try:
-                    process.wait(timeout=5)
-                except subprocess.TimeoutExpired:
-                    process.kill()
-                    process.wait()
-        fcntl.flock(guard, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        refused = subprocess.run([str(root / "claude"), "--version"], env=env, cwd=run,
-                                 capture_output=True, timeout=8)
-        if refused.returncode != 78 or b"release lease unavailable" not in refused.stderr:
-            raise RuntimeError("Exclusive cleanup lease did not prevent startup")
+                    fcntl.flock(guard, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                except BlockingIOError:
+                    pass
+                else:
+                    raise RuntimeError("Claude's shared lease did not block cleanup")
+        finally:
+            process.terminate()
+            try:
+                process.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                process.wait()
+
+    # Only an unpublished candidate can safely simulate GC. An installed
+    # release is protected by the manager itself and may serve other clients.
+    result = {"descriptors": 1, "locked_while_running": True, "exclusive_cleanup_blocks_start": None,
+              "released_after_exit": None, "scope": "installed" if installed else "candidate"}
+    if not installed:
+        with lease.open("rb") as guard:
+            fcntl.flock(guard, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            refused = subprocess.run([str(root / "claude"), "--version"], env=env, cwd=run,
+                                     capture_output=True, timeout=8)
+            if refused.returncode != 78 or b"release lease unavailable" not in refused.stderr:
+                raise RuntimeError("Exclusive cleanup lease did not prevent startup")
+        result.update(released_after_exit=True, exclusive_cleanup_blocks_start=True)
     startup([str(root / "claude"), "--version"], env, run, record["version"])
-    return {"descriptors": held, "locked_while_running": ready, "released_after_exit": True,
-            "exclusive_cleanup_blocks_start": True}
+    return result
 
 
 def native_check(root, run, env, record):

@@ -972,7 +972,7 @@ def main():
     parser.add_argument("--control-root", type=Path, help="Temporary opposite-mode AOT image")
     destination = parser.add_mutually_exclusive_group(required=True)
     destination.add_argument("--output", type=Path, help="New directory outside the installed runtime")
-    destination.add_argument("--report", type=Path, help="Installation-gate report; fixtures go under runtime/tests")
+    destination.add_argument("--report", type=Path, help="Write the installation report and discard temporary test files")
     focus = parser.add_mutually_exclusive_group()
     focus.add_argument("--project-check", action="store_true", help="Focused functional project detection gate")
     focus.add_argument("--collector-check", action="store_true", help="Dedicated analytics and shared Git capability gate")
@@ -989,8 +989,7 @@ def main():
             parser.error("Write audit artifacts outside the installed release")
         output.mkdir(parents=True, exist_ok=False)
     else:
-        (root / "tests").mkdir(exist_ok=True)
-        output = Path(tempfile.mkdtemp(prefix="dataflow-", dir=root / "tests"))
+        output = fixture_runtime.run_directory(root, "dataflow-", args.report)
     output.chmod(0o700)
     runtime = json.loads((root / "runtime.json").read_text())
     reference = None
@@ -1110,9 +1109,7 @@ def main():
         "adapter": json.loads((root.parent / "adapter.json").read_text())["version"],
         "passed": all(c["passed"] for c in cases.values()), "cases": cases,
         "scope": "Isolated local TLS fixtures, fake API key, synthetic tools and feature assignment. No real account, model service, Remote Control or all-egress proof."}
-    (output / "report.json").write_text(json.dumps(report, indent=2) + "\n")
-    if args.report:
-        args.report.write_text(json.dumps(report, indent=2) + "\n")
+    (args.report or output / "report.json").write_text(json.dumps(report, indent=2) + "\n")
     return not report["passed"]
 
 

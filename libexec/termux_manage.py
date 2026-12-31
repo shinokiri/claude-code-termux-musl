@@ -81,9 +81,18 @@ def defaults():
     home = Path.home()
     return {
         "data_dir": str(Path(os.environ.get("XDG_DATA_HOME", home / ".local/share")) / "claude-termux"),
-        "config_dir": os.environ.get("CLAUDE_CONFIG_DIR") or str(Path(os.environ.get("XDG_CONFIG_HOME", home / ".config")) / "claude-termux/claude"),
+        "config_dir": os.environ.get("CLAUDE_CONFIG_DIR") or None,
         "bin_dir": str(home / ".local/bin"),
     }
+
+
+def config_directory(requested, current):
+    """Keep the active profile on reinstall. Only a new install chooses a default."""
+    if requested is not None:
+        return requested.expanduser().resolve()
+    if current is not None:
+        return Path(read_json(current / "installation.json")["config_dir"])
+    return (Path.home() / ".claude").resolve()
 
 
 def release_at(data, name, required=True):
@@ -264,7 +273,7 @@ def source_files():
     files += ["docs/audits/2.1.354-privacy-update.json"]
     files += ["docs/audits/2.1.358-privacy-update.json"]
     files += ["bin/" + name for name in BINARIES]
-    files += ["libexec/" + name for name in ("termux-exec.c", "termux-http-proxy.c", "termux-musl-dns.c", "termux-musl-resolver.c", "termux_launch.py", "termux_manage.py", "termux_update.py", "termux_proxy.py", "termux_storage.py")]
+    files += ["libexec/" + name for name in ("termux-exec.c", "termux-http-proxy.c", "termux-musl-dns.c", "termux-musl-resolver.c", "termux_launch.py", "termux_manage.py", "termux_monitor.py", "termux_update.py", "termux_proxy.py", "termux_storage.py")]
     files += ["libexec/" + name for name in ("termux-privacy.c", "termux_aot.py", "termux_request_settings.py", "termux_route.py", "termux-privacy.mjs", "termux-privacy-network.cjs", "privacy-profile.json", "termux_privacy.py")]
     files += ["libexec/" + name for name in ("termux_trust.py", "release-signature.cjs", "release-keys.json")]
     files += ["libexec/termux-privacy-profile.mjs", "libexec/termux-privacy-project.mjs", "libexec/termux-privacy-requests.mjs"]
@@ -360,17 +369,20 @@ def run_checks(release, record, checks):
     reports = {}
     fixture = fixture_runner()
     for name, script, options, runtime in checks:
-        report = release / (name + ".json")
-        command = [sys.executable, str(release / "tests" / script), "--root", str(runtime), "--report", str(report), *options]
-        # Also wrap historical test scripts when validating a rollback target.
-        result = fixture.run(command, capture_output=True, text=True, timeout=240 if script == "privacy-dataflow.py" else 120)
-        if result.returncode:
-            raise RuntimeError("Candidate rejected by " + name + ":\n" + result.stdout[-6000:] + result.stderr[-2000:])
-        reports[name] = read_json(report)
-        reports[name]["fixture"] = result.fixture
-        if not result.fixture.get("ready") or not result.fixture.get("all_descendants_reaped"):
-            raise RuntimeError("Candidate test lacks a completed fixture boundary: " + name)
-        atomic_json(report, reports[name])
+        # Never read a stale result or publish a partial recheck. Older
+        # rollback targets also support --report, with no extra arguments.
+        with tempfile.TemporaryDirectory(prefix="claude-check-") as directory:
+            report = Path(directory) / (name + ".json")
+            command = [sys.executable, str(release / "tests" / script), "--root", str(runtime),
+                       "--report", str(report), *options]
+            timeout = 240 if script == "privacy-dataflow.py" else 120
+            result = fixture.run(command, capture_output=True, text=True, timeout=timeout)
+            if result.returncode:
+                raise RuntimeError("Candidate rejected by " + name + ":\n" + result.stdout[-6000:] + result.stderr[-2000:])
+            if not result.fixture.get("ready") or not result.fixture.get("all_descendants_reaped"):
+                raise RuntimeError("Candidate test lacks a completed fixture boundary: " + name)
+            reports[name] = read_json(report)
+            reports[name]["fixture"] = result.fixture
         print("Passed:", name, flush=True)
     atomic_json(release / "acceptance.json", {"version": record["version"], "tested_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "real_model": False, "checks": reports})
 
@@ -385,7 +397,7 @@ def seal(release):
         if relative.parts[0] == "runtime" and str(relative) not in (
             "runtime/claude", "runtime/claude-dispatch", "runtime/termux-shell", "runtime/termux-http-proxy", "runtime/libtermux-musl-dns.so", "runtime/libtermux-musl-compat.so", "runtime/libtermux-bionic-exec.so", "runtime/lib/ld-musl-aarch64.so.1", "runtime/runtime.json"):
             continue
-        if relative.name not in ("files.json", "acceptance.json", "tools.json", "self_spawn_tools.json", "background_tools.json", "process_wrapper.json", "dns.json", "network.json", "native_execution.json", "release_lease.json", "privacy.json", "privacy_project.json", "privacy_collectors.json", "privacy_requests.json", "privacy_settings.json", "privacy_exporters.json", "privacy_gateway.json", "privacy_raw_body_control.json", "privacy_tools.json", "privacy_background.json"):
+        if str(relative) not in ("files.json", "acceptance.json"):
             files[str(relative)] = prepare.digest(path).hex()
     atomic_json(release / "files.json", files)
 
@@ -571,7 +583,7 @@ def main():
         parser.error("--apply is only valid for gc")
     if args.with_proxy and args.command != "test":
         parser.error("--with-proxy is only valid for test")
-    data, config, bin_dir = [p.expanduser().resolve() for p in (args.data_dir, args.config_dir, args.bin_dir)]
+    data, bin_dir = [p.expanduser().resolve() for p in (args.data_dir, args.bin_dir)]
     if args.command == "auto-update" and args.mode not in ("on", "off"):
         parser.error("auto-update requires on or off")
     if args.command == "privacy" and args.mode not in (None, "status", "standard", "optional-off"):
@@ -615,6 +627,8 @@ def main():
             if result.returncode:
                 raise RuntimeError("Current manager exited with code " + str(result.returncode))
             return data if cleanup_after else None
+        if args.command in ("install", "update", "_auto-update"):
+            config = config_directory(args.config_dir, current)
         if args.command == "install":
             install(data, config, bin_dir, updates.resolve_version(args.version or args.channel or "latest"),
                     requested_mode=args.privacy)

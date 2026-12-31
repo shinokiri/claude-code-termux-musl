@@ -4,15 +4,18 @@
 的设备适配分支，基线为 `efd767cacdfdfccbfc94bc5b5628149f0d44a4d3`。
 使用 Anthropic 官方 `linux-arm64-musl` 二进制，在 Termux 中直接执行，无需 PRoot 或 glibc。
 
-**适配器 1.10.0 默认使用进程内执行与 Android DNS 兼容层。** ELF 自动加载兼容库，
+**适配器 1.10.1 默认使用进程内执行与 Android DNS 兼容层。** ELF 自动加载兼容库，
 Claude 自启动和 Termux 工具之间的运行库切换由原生层完成。日常运行无需 Shell/进程包装器、
 本地 HTTP 代理或 JavaScript API 补丁。详见[执行架构与边界](docs/native-execution.md)。
 
-**1.10.0 支持 [Claude Code 2.1.358](https://github.com/anthropics/claude-code/releases/tag/v2.1.358) / Bun 1.5.0。**
+**1.10.1 支持 [Claude Code 2.1.358](https://github.com/anthropics/claude-code/releases/tag/v2.1.358) / Bun 1.5.0。**
 已有 2.1.346 和 2.1.354 用户可直接执行 `claude update`。这三个版本使用预编译应用代码（AOT），
 不加载旧版 JavaScript 预加载脚本。安装器分别校验官方 ARM64 musl 包和对应的隐私档案，
 按选定模式在本机准备一份程序。验收期间从候选程序生成临时对照，退出验收时随即清理。
-[2.1.358 原始复核](docs/audits/2.1.358-privacy-update.json)列出初始档案。1.10.0 的补充验证见[设备验证](docs/device-validation.md)。
+[2.1.358 原始复核](docs/audits/2.1.358-privacy-update.json)列出初始档案。各版补充验证见[设备验证](docs/device-validation.md)。
+
+1.10.1 调整了启动、时区和验收文件管理。新安装默认使用 `~/.claude/`，更新时保留已有的配置目录。
+Claude Code 版本、隐私档案、订阅登录和审批模式均沿用 1.10.0 的行为。
 
 已有安装沿用原来的偏好。新安装默认使用 `standard`，如需关闭已确认的可选上报，
 请在安装时使用 `./install.sh --privacy optional-off`。**2.1.346、2.1.354 和 2.1.358 的模式随安装确定**。
@@ -62,7 +65,7 @@ cd claude-code-termux-musl
 
 安装器下载官方包、校验摘要、编译组件并测试候选版本。全部通过后，生成独立安装和命令入口。
 已有其他程序占用同名入口时会停止；从本分支旧版链接到当前检出目录的入口可自动迁移。
-已有 Claude 配置可显式指定，例如 `./install.sh --config-dir "$HOME/.claude"`，
+新安装默认使用 `~/.claude/`。如需独立配置，可运行 `./install.sh --config-dir "$HOME/.claude-work"`，
 或设置 `CLAUDE_CONFIG_DIR`。安装器保留其他配置和自定义包装器，只移除本适配器旧版写入的包装器设置。
 
 ```bash
@@ -75,7 +78,10 @@ claude
 可以直接使用以上命令，无须再修改 PATH。否则用绝对路径 `~/.local/bin/claude`，或将该目录
 加入 PATH；也可以安装时通过 `--bin-dir` 选择已有 PATH 目录。
 
-默认安装官方 `latest`；也可用 `--channel stable` 或 `--version 2.1.358` 指定首次安装版本。
+启动时保留已有的 `TZ`。若未设置，启动器读取 Android 当前的时区名称，交给 Claude Code
+计算当地时间和夏令时。不修改 Android 设置或父 Shell。设备变更时区后，重新启动 Claude Code 即可。
+
+默认安装官方 `latest`。也可用 `--channel stable` 或 `--version 2.1.358` 指定首次安装版本。
 
 **安装完成后可以删除本地源码检出目录。** 日常启动、检查、更新 Claude 及适配代码和回退均使用
 独立安装中的文件。运行文件包含安装位置的绝对路径，不能直接移动；更换位置时应重新安装。
@@ -90,10 +96,14 @@ claude
 | 自动更新设置 / 最近结果 | `~/.local/share/claude-termux/update-settings.json`、`update-status.json` |
 | 最近一次后台更新日志 | `~/.local/share/claude-termux/update.log` |
 | 隐私模式，跨版本保留 | `~/.local/share/claude-termux/privacy-mode` |
-| 配置、登录状态和会话 | `~/.config/claude-termux/claude/` |
+| 新安装的配置、登录状态和会话 | `~/.claude/` |
 | 命令入口 | `~/.local/bin/claude`、`claude-termux-manage` |
 
-尊重 `XDG_DATA_HOME`、`XDG_CONFIG_HOME`，也支持 `--data-dir`、`--config-dir`、`--bin-dir`。
+适配器设置 `CLAUDE_CONFIG_DIR`，所以全局账号信息也在该目录内，默认为 `~/.claude/.claude.json`。
+未指定此变量的上游客户端通常使用 `~/.claude.json`，两份全局配置相互独立。
+更新已有安装会保留原来的配置路径，可用 `claude-termux-manage doctor` 查看 `config_dir`。
+
+程序数据目录遵循 `XDG_DATA_HOME`，安装时也可指定 `--data-dir`、`--config-dir`、`--bin-dir`。
 启动时显式设置的 `CLAUDE_CONFIG_DIR` 优先。切换版本不会回退或删除配置和凭据。普通运行保留
 用户的 HOME，因此可以使用已有的 Termux 项目和工具链。不要公开配置目录。
 
@@ -211,6 +221,7 @@ WebSocket 继续由官方运行时处理。它不替代手机的 VPN，不拦截
 
 AOT 版本可执行 `python3 tests/test-aot.py` 核对档案、安装偏好和请求设置。
 `python3 tests/test-route.py` 在隔离的本地仓库中检查网关来源、工作树和权限设置。
+`python3 tests/test-timezone.py` 检查系统时区、显式覆盖与读取失败时的启动行为。
 已安装的版本通过 `claude-termux-manage test` 重跑设备验收，包含临时的相反模式对照。
 下方使用 2.1.296 演示旧版调试流程，依赖 JavaScript 预加载的探针限于支持该接口的程序。
 
@@ -260,9 +271,16 @@ Termux 工具路径、空的 Git 全局配置，不继承代理、SSH agent、�
 父进程退出后子进程的 HTTP 和 DNS 记录查询。DNS 与 TLS 检查使用受控的本地服务，测试
 preload 只驱动验收，不作为普通启动的实现；TLS 测试临时生成证书，不更改系统信任库。
 
-`tests/tui-smoke.py` 是诊断项，目前会报告“两次 Ctrl-C 退出”失败，并记录第三次按键可正常
-退出；这一已知交互问题没有被隐藏为验收成功。完整测试报告保存在对应版本的 `acceptance.json`
-及 `runtime/tests/`，测试日志不包含用户真实密钥。
+`tests/tui-smoke.py` 单独检查欢迎界面的两次 Ctrl-C 退出操作。早期测试曾需要第三次按键。
+本次在 2.1.358 上对两个适配器各运行三次，均能双按退出。此检查不覆盖对话中的中断操作。
+
+安装和复检只保留版本目录下的 `acceptance.json`。各项结果和测试进程的隔离记录在 `checks`
+下，全部通过后一次写入。复检失败不会替换上次成功的报告。临时仓库、模拟配置和测试证书
+随测试结束清理。安装前会模拟独占清理锁并验证启动被拒绝。复检运行中的版本时，只检查
+测试子进程自身的共享锁，独占清理项标为 `null`，以免影响其他会话。
+
+需要保留详细材料时，可单独运行 `tests/privacy-dataflow.py --output <新目录>`
+并指定 `--root <版本目录>/runtime`。
 
 默认无需设置 DNS 模式。需要诊断或临时退回旧连接方式时，可显式执行：
 

@@ -77,18 +77,17 @@ def main():
     parser.add_argument("--root", type=Path, default=REPO / "build/runtime")
     parser.add_argument("--with-proxy", action="store_true", help="Send the local API traffic through the Bionic proxy")
     parser.add_argument("--process-wrapper", action="store_true", help="Enter via the self-spawn wrapper with musl-style inherited environment")
-    parser.add_argument("--report", type=Path, help="Also write the report to this path")
+    parser.add_argument("--report", type=Path, help="Write this report and discard temporary test files")
     parser.add_argument("--background", action="store_true", help="Exercise Claude's real on-demand daemon and background session")
     parser.add_argument("--privacy", choices=("standard", "optional-off"), default="standard")
     parser.add_argument("--raw-body-test", action="store_true", help="Positive control for opt-in raw API file recording")
     args = parser.parse_args()
     from aot_observe import Processes, is_aot
+    from fixture_runtime import run_directory
     root = args.root.resolve()
     aot = is_aot(root)
     native_execution = (root / "libtermux-musl-compat.so").is_file()
-    runs = root / "tests"
-    runs.mkdir(exist_ok=True)
-    run = Path(tempfile.mkdtemp(prefix="smoke-", dir=runs))
+    run = run_directory(root, "smoke-", args.report)
     workspace = run / "workspace"
     if args.background:
         # Claude protects shared checkouts from background edits. Test inside a
@@ -415,9 +414,7 @@ for line in sys.stdin:
         if not log.exists() or "127.0.0.1" not in log.read_text():
             failures.append("The local API requests did not appear in the proxy log")
     state["failures"] = failures
-    (run / "report.json").write_text(json.dumps(state, indent=2) + "\n")
-    if args.report:
-        args.report.write_text(json.dumps(state, indent=2) + "\n")
+    (args.report or run / "report.json").write_text(json.dumps(state, indent=2) + "\n")
     print(json.dumps(state, indent=2), flush=True)
     raise SystemExit(bool(failures))
 

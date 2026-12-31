@@ -56,7 +56,7 @@ DNS、Worker、WSS 和子进程探针在独立的 Bun 兼容库测试程序上�
 - 真实 musl 子进程在父进程退出后仍可完成 HTTP 请求和 TXT 查询。
 
 上述测试使用本地模拟 DNS/API。1.8.1 另在真实 Android 服务上验证了 IPv4 和 IPv6 回环地址反查。
-安装报告保存在版本目录的 `acceptance.json`、`network.json` 和各工具报告中。
+版本目录的 `acceptance.json` 汇总安装结果。网络和工具检查分别见 `checks.network` 和 `checks.tools`。
 独立测试通过同一 Bun 程序指定本地 UDP 服务器，对照 TXT 分块、无记录错误和 CAA、MX、SRV
 返回字段。Bun 1.5 为后三者附带记录类型，检查时同时核对原生结果与模拟服务器给出的值。
 
